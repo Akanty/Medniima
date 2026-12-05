@@ -5,33 +5,125 @@ $error = '';
 session_start();
 error_reporting(0);
 include('../controller/header.php');
-if (empty($_SESSION['alogin']))
-    {   
-    $login_url=''.SITE_URL.'login';   
-    header("Location: $login_url"); 
-    }
-    else{
-		
-// for Delete card
-if(isset($_GET['did']))
-{
-$did=intval($_GET['did']);
-
-
-$get_new_condition['where'] = array('id' =>$did);
-$get_new_condition['return_type'] = 'single'; 
-$img_details = $iSMartFUN->getTRows("tblteacher",$get_new_condition);
-$img= "../staff_images/".$img_details->photo;
-$query = $db->query("DELETE FROM tblteacher where id='$did'");
-if($query){
-$msg="Staff Deleted successfully";
-unlink($img);
-}
-else{
-$error = "An error occure pls try again later";
-}
+if (empty($_SESSION['alogin'])) {
+	header('Location: ' . SITE_URL . 'login');
+	exit();
 }
 
+if (empty($_SESSION['admin_account_delete_token'])) {
+	$_SESSION['admin_account_delete_token'] = bin2hex(random_bytes(32));
+}
+$csrf_token = $_SESSION['admin_account_delete_token'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_teacher'])) {
+	$submitted_token = $_POST['csrf_token'] ?? '';
+	$submitted_id = $_POST['delete_teacher_id'] ?? '';
+	$teacher_id = is_string($submitted_id) ? filter_var($submitted_id, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1))) : false;
+
+	if (!is_string($submitted_token) || !hash_equals($csrf_token, $submitted_token) || $teacher_id === false) {
+		$error = 'Unable to verify this deletion request. Refresh the page and try again.';
+	} else {
+		$photo = '';
+		$submissionFiles = array();
+		$transactionStarted = false;
+		try {
+			$teacherStatement = $db->prepare('SELECT `photo` FROM `tblteacher` WHERE `id` = ?');
+			if (!$teacherStatement || !$teacherStatement->bind_param('i', $teacher_id) || !$teacherStatement->execute()) {
+				if ($teacherStatement) {
+					$teacherStatement->close();
+				}
+				throw new RuntimeException('Unable to load the teacher record.');
+			}
+			$teacherStatement->bind_result($photo);
+			$teacherFound = $teacherStatement->fetch();
+			$teacherStatement->close();
+			if (!$teacherFound) {
+				throw new RuntimeException('The teacher record was not found.');
+			}
+
+			$submissionStatement = $db->prepare('SELECT `file` FROM `tblsubmited_assignment` WHERE `assignment_id` IN (SELECT `id` FROM `tblassignment` WHERE `teacher_id` = ?)');
+			if (!$submissionStatement || !$submissionStatement->bind_param('i', $teacher_id) || !$submissionStatement->execute()) {
+				if ($submissionStatement) {
+					$submissionStatement->close();
+				}
+				throw new RuntimeException('Unable to load teacher assignment submissions.');
+			}
+			$submissionStatement->bind_result($submissionFile);
+			while ($submissionStatement->fetch()) {
+				$submissionFiles[] = $submissionFile;
+			}
+			$submissionStatement->close();
+
+			if (!$db->begin_transaction()) {
+				throw new RuntimeException('Unable to start teacher deletion transaction.');
+			}
+			$transactionStarted = true;
+			$submissionStatement = $db->prepare('DELETE FROM `tblsubmited_assignment` WHERE `assignment_id` IN (SELECT `id` FROM `tblassignment` WHERE `teacher_id` = ?)');
+			if (!$submissionStatement || !$submissionStatement->bind_param('i', $teacher_id) || !$submissionStatement->execute()) {
+				if ($submissionStatement) {
+					$submissionStatement->close();
+				}
+				throw new RuntimeException('Unable to remove the teacher assignment submissions.');
+			}
+			$submissionStatement->close();
+
+			$assignmentStatement = $db->prepare('DELETE FROM `tblassignment` WHERE `teacher_id` = ?');
+			if (!$assignmentStatement || !$assignmentStatement->bind_param('i', $teacher_id) || !$assignmentStatement->execute()) {
+				if ($assignmentStatement) {
+					$assignmentStatement->close();
+				}
+				throw new RuntimeException('Unable to remove the teacher assignments.');
+			}
+			$assignmentStatement->close();
+
+			$deleteStatement = $db->prepare('DELETE FROM `tblteacher` WHERE `id` = ?');
+			if (!$deleteStatement || !$deleteStatement->bind_param('i', $teacher_id) || !$deleteStatement->execute()) {
+				if ($deleteStatement) {
+					$deleteStatement->close();
+				}
+				throw new RuntimeException('Unable to delete the teacher record.');
+			}
+			$teacherDeleted = $deleteStatement->affected_rows === 1;
+			$deleteStatement->close();
+			if (!$teacherDeleted) {
+				throw new RuntimeException('The teacher record was not found.');
+			}
+			if (!$db->commit()) {
+				throw new RuntimeException('Unable to commit teacher deletion.');
+			}
+			$transactionStarted = false;
+			$msg = 'Teacher and their assignments and submissions deleted successfully.';
+			$photoPath = __DIR__ . '/../staff_images/' . basename((string) $photo);
+			if ($photo !== '' && is_file($photoPath) && !unlink($photoPath)) {
+				error_log('Unable to remove deleted teacher profile photo.');
+			}
+			$submissionCheck = $db->prepare('SELECT 1 FROM `tblsubmited_assignment` WHERE `file` = ? LIMIT 1');
+			if ($submissionCheck) {
+				foreach (array_unique($submissionFiles) as $submissionFile) {
+					$fileName = basename((string) $submissionFile);
+					if ($fileName === '' || !$submissionCheck->bind_param('s', $fileName) || !$submissionCheck->execute() || !$submissionCheck->store_result()) {
+						continue;
+					}
+					$fileStillUsed = $submissionCheck->num_rows > 0;
+					$submissionCheck->free_result();
+					$filePath = __DIR__ . '/../doc/' . $fileName;
+					if (!$fileStillUsed && is_file($filePath) && !unlink($filePath)) {
+						error_log('Unable to remove deleted teacher assignment file.');
+					}
+				}
+				$submissionCheck->close();
+			} else {
+				error_log('Unable to check whether deleted teacher assignment files are still in use.');
+			}
+		} catch (Throwable $exception) {
+			if ($transactionStarted) {
+				$db->rollback();
+			}
+			error_log('Unable to delete teacher account: ' . $exception->getMessage());
+			$error = 'Unable to delete the teacher record. Please try again.';
+		}
+	}
+}
 
 ?>
 <!DOCTYPE html>
@@ -174,9 +266,11 @@ $Class_details = $iSMartFUN->getTRows("tblclasses",$get_class_condition);
                                                             
 <td>
 <a href="edit-teacher.php?tid=<?php echo htmlentities($result->id);?>"><i class="fa fa-edit" title="Edit Record"></i> </a> &nbsp;&nbsp;&nbsp;&nbsp;
-<a href="manage-teachers.php?did=<?php echo htmlentities($result->id);?>"><i class="fa fa-times" title="Delete"></i> </a> 
-
-
+<form method="post" style="display:inline" onsubmit="return confirm('Permanently delete this teacher, all of their assignments, and all student submissions for those assignments?');">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlentities($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+    <input type="hidden" name="delete_teacher_id" value="<?php echo (int) $result->id; ?>">
+    <button type="submit" name="delete_teacher" value="1" class="btn btn-danger btn-xs" aria-label="Delete teacher">Delete</button>
+</form>
 
 </td>
 </tr>
@@ -264,5 +358,4 @@ $Class_details = $iSMartFUN->getTRows("tblclasses",$get_class_condition);
         
     </body>
 </html>
-<?php } ?>
 

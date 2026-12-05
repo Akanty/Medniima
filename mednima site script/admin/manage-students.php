@@ -5,12 +5,118 @@ $error = '';
 session_start();
 error_reporting(0);
 include('../controller/header.php');
-if (empty($_SESSION['alogin']))
-    {   
-    $login_url=''.SITE_URL.'login';   
-    header("Location: $login_url"); 
-    }
-    else{
+if (empty($_SESSION['alogin'])) {
+	header('Location: ' . SITE_URL . 'login');
+	exit();
+}
+
+if (empty($_SESSION['admin_account_delete_token'])) {
+	$_SESSION['admin_account_delete_token'] = bin2hex(random_bytes(32));
+}
+$csrf_token = $_SESSION['admin_account_delete_token'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_student'])) {
+	$submitted_token = $_POST['csrf_token'] ?? '';
+	$submitted_id = $_POST['delete_student_id'] ?? '';
+	$student_id = is_string($submitted_id) ? filter_var($submitted_id, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1))) : false;
+
+	if (!is_string($submitted_token) || !hash_equals($csrf_token, $submitted_token) || $student_id === false) {
+		$error = 'Unable to verify this deletion request. Refresh the page and try again.';
+	} else {
+		$photo = '';
+		$submissionFiles = array();
+		$transactionStarted = false;
+		try {
+			$studentStatement = $db->prepare('SELECT `photo` FROM `tblstudents` WHERE `StudentId` = ?');
+			if (!$studentStatement || !$studentStatement->bind_param('i', $student_id) || !$studentStatement->execute()) {
+				if ($studentStatement) {
+					$studentStatement->close();
+				}
+				throw new RuntimeException('Unable to load the student record.');
+			}
+			$studentStatement->bind_result($photo);
+			$studentFound = $studentStatement->fetch();
+			$studentStatement->close();
+			if (!$studentFound) {
+				throw new RuntimeException('The student record was not found.');
+			}
+
+			$submissionStatement = $db->prepare('SELECT `file` FROM `tblsubmited_assignment` WHERE `student_id` = ?');
+			if (!$submissionStatement || !$submissionStatement->bind_param('i', $student_id) || !$submissionStatement->execute()) {
+				if ($submissionStatement) {
+					$submissionStatement->close();
+				}
+				throw new RuntimeException('Unable to load student assignment submissions.');
+			}
+			$submissionStatement->bind_result($submissionFile);
+			while ($submissionStatement->fetch()) {
+				$submissionFiles[] = $submissionFile;
+			}
+			$submissionStatement->close();
+
+			if (!$db->begin_transaction()) {
+				throw new RuntimeException('Unable to start student deletion transaction.');
+			}
+			$transactionStarted = true;
+			foreach (array(
+				'DELETE FROM `quiz_result` WHERE `student_id` = ?',
+				'DELETE FROM `tblresult` WHERE `StudentId` = ?',
+				'DELETE FROM `tblsubmited_assignment` WHERE `student_id` = ?',
+				'DELETE FROM `tblscracth_card_use` WHERE `student_id` = ?',
+				'DELETE FROM `tblstudents` WHERE `StudentId` = ?'
+			) as $deleteSql) {
+				$deleteStatement = $db->prepare($deleteSql);
+				if (!$deleteStatement || !$deleteStatement->bind_param('i', $student_id) || !$deleteStatement->execute()) {
+					if ($deleteStatement) {
+						$deleteStatement->close();
+					}
+					throw new RuntimeException('Unable to delete the student record and related data.');
+				}
+				if (strpos($deleteSql, 'DELETE FROM `tblstudents`') !== false && $deleteStatement->affected_rows !== 1) {
+					$deleteStatement->close();
+					throw new RuntimeException('The student record was not deleted.');
+				}
+				$deleteStatement->close();
+			}
+			if (!$iSMartFUN->syncParentChildren()) {
+				throw new RuntimeException('Unable to synchronize parent-child assignments.');
+			}
+			if (!$db->commit()) {
+				throw new RuntimeException('Unable to commit student deletion.');
+			}
+			$transactionStarted = false;
+			$msg = 'Student and related result, quiz, submission, and scratch-card usage records deleted successfully.';
+			$photoPath = __DIR__ . '/../student_passport/' . basename((string) $photo);
+			if ($photo !== '' && is_file($photoPath) && !unlink($photoPath)) {
+				error_log('Unable to remove deleted student profile photo.');
+			}
+			$submissionCheck = $db->prepare('SELECT 1 FROM `tblsubmited_assignment` WHERE `file` = ? LIMIT 1');
+			if ($submissionCheck) {
+				foreach (array_unique($submissionFiles) as $submissionFile) {
+					$fileName = basename((string) $submissionFile);
+					if ($fileName === '' || !$submissionCheck->bind_param('s', $fileName) || !$submissionCheck->execute() || !$submissionCheck->store_result()) {
+						continue;
+					}
+					$fileStillUsed = $submissionCheck->num_rows > 0;
+					$submissionCheck->free_result();
+					$filePath = __DIR__ . '/../doc/' . $fileName;
+					if (!$fileStillUsed && is_file($filePath) && !unlink($filePath)) {
+						error_log('Unable to remove deleted student assignment file.');
+					}
+				}
+				$submissionCheck->close();
+			} else {
+				error_log('Unable to check whether deleted student assignment files are still in use.');
+			}
+		} catch (Throwable $exception) {
+			if ($transactionStarted) {
+				$db->rollback();
+			}
+			error_log('Unable to delete student account: ' . $exception->getMessage());
+			$error = 'Unable to delete the student record. Please try again.';
+		}
+	}
+}
 
 ?>
 <!DOCTYPE html>
@@ -124,7 +230,7 @@ else if($error){?>
                                                         </tr>
                                                     </tfoot>
                                                     <tbody>
-<?php $query = $db->query("SELECT tblstudents.StudentName,tblstudents.RollId,tblstudents.RegDate,tblstudents.StudentId,tblstudents.Status,tblclasses.ClassName,tblclasses.Section from tblstudents join tblclasses on tblclasses.id=tblstudents.ClassId");
+<?php $query = $db->query("SELECT tblstudents.StudentName,tblstudents.RollId,tblstudents.RegDate,tblstudents.StudentId,tblstudents.Status,tblclasses.ClassName,tblclasses.Section from tblstudents left join tblclasses on tblclasses.id=tblstudents.ClassId");
 
 $cnt=1;
 if($query->num_rows > 0)
@@ -135,7 +241,7 @@ while($result = $query->fetch_object())
  <td><?php echo htmlentities($cnt);?></td>
                                                             <td><?php echo htmlentities($result->StudentName);?></td>
                                                             <td><?php echo htmlentities($result->RollId);?></td>
-                                                            <td><?php echo htmlentities($result->ClassName);?>(<?php echo htmlentities($result->Section);?>)</td>
+                                                            <td><?php echo htmlentities($result->ClassName ?? 'Unassigned');?><?php if (!empty($result->Section)) { ?>(<?php echo htmlentities($result->Section);?>)<?php } ?></td>
                                                             <td><?php echo htmlentities($result->RegDate);?></td>
                                                              <td><?php if($result->Status==1){
 echo htmlentities('Active');
@@ -146,7 +252,11 @@ else{
                                                                 ?></td>
 <td>
 <a href="edit-student.php?stid=<?php echo htmlentities($result->StudentId);?>"><i class="fa fa-edit" title="Edit Record"></i> </a> 
-
+<form method="post" style="display:inline" onsubmit="return confirm('Permanently delete this student, including results, quiz attempts, assignment submissions, and scratch-card usage?');">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlentities($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+    <input type="hidden" name="delete_student_id" value="<?php echo (int) $result->StudentId; ?>">
+    <button type="submit" name="delete_student" value="1" class="btn btn-danger btn-xs" aria-label="Delete student">Delete</button>
+</form>
 </td>
 </tr>
 <?php $cnt=$cnt+1;}} ?>
@@ -220,5 +330,4 @@ else{
         </script>
     </body>
 </html>
-<?php } ?>
 

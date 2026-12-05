@@ -5,27 +5,74 @@ $error = '';
 session_start();
 error_reporting(0);
 include('../controller/header.php');
-if (empty($_SESSION['alogin']))
-    {   
-	$login_url=''.SITE_URL.'login';   
-    header("Location: $login_url"); 
-	    }
-    else{
-		
-// for Delete card
-if(isset($_GET['did']))
-{
-$did=intval($_GET['did']);
-
-$query = $db->query("DELETE FROM tblparent where id='$did'");
-if($query){
-$msg="Parent Deleted successfully";
-}
-else{
-$error = "An error occure pls try again later";
-}
+if (empty($_SESSION['alogin'])) {
+	header('Location: ' . SITE_URL . 'login');
+	exit();
 }
 
+if (empty($_SESSION['admin_account_delete_token'])) {
+	$_SESSION['admin_account_delete_token'] = bin2hex(random_bytes(32));
+}
+$csrf_token = $_SESSION['admin_account_delete_token'];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['delete_parent'])) {
+	$submitted_token = $_POST['csrf_token'] ?? '';
+	$submitted_id = $_POST['delete_parent_id'] ?? '';
+	$parent_id = is_string($submitted_id) ? filter_var($submitted_id, FILTER_VALIDATE_INT, array('options' => array('min_range' => 1))) : false;
+
+	if (!is_string($submitted_token) || !hash_equals($csrf_token, $submitted_token) || $parent_id === false) {
+		$error = 'Unable to verify this deletion request. Refresh the page and try again.';
+	} else {
+		$transactionStarted = false;
+		try {
+			if (!$db->begin_transaction()) {
+				throw new RuntimeException('Unable to start parent deletion transaction.');
+			}
+			$transactionStarted = true;
+			$unassignStatement = $db->prepare('UPDATE `tblstudents` SET `parent_id` = 0 WHERE `parent_id` = ?');
+			if (!$unassignStatement || !$unassignStatement->bind_param('i', $parent_id) || !$unassignStatement->execute()) {
+				if ($unassignStatement) {
+					$unassignStatement->close();
+				}
+				throw new RuntimeException('Unable to unassign children from parent.');
+			}
+			$unassignStatement->close();
+
+			$ptaStatement = $db->prepare('DELETE FROM `tblpta_excos` WHERE `parent_id` = ?');
+			if (!$ptaStatement || !$ptaStatement->bind_param('i', $parent_id) || !$ptaStatement->execute()) {
+				if ($ptaStatement) {
+					$ptaStatement->close();
+				}
+				throw new RuntimeException('Unable to remove parent PTA records.');
+			}
+			$ptaStatement->close();
+
+			$parentStatement = $db->prepare('DELETE FROM `tblparent` WHERE `id` = ?');
+			if (!$parentStatement || !$parentStatement->bind_param('i', $parent_id) || !$parentStatement->execute()) {
+				if ($parentStatement) {
+					$parentStatement->close();
+				}
+				throw new RuntimeException('Unable to delete the parent record.');
+			}
+			$parentDeleted = $parentStatement->affected_rows === 1;
+			$parentStatement->close();
+			if (!$parentDeleted) {
+				throw new RuntimeException('The parent record was not found.');
+			}
+			if (!$db->commit()) {
+				throw new RuntimeException('Unable to commit parent deletion.');
+			}
+			$transactionStarted = false;
+			$msg = 'Parent deleted successfully. Their children remain in the system and are now unassigned.';
+		} catch (Throwable $exception) {
+			if ($transactionStarted) {
+				$db->rollback();
+			}
+			error_log('Unable to delete parent account: ' . $exception->getMessage());
+			$error = 'Unable to delete the parent record. Please try again.';
+		}
+	}
+}
 
 ?>
 <!DOCTYPE html>
@@ -101,7 +148,7 @@ $error = "An error occure pls try again later";
                                         <div class="panel">
                                             <div class="panel-heading">
                                                 <div class="panel-title">
-                                                    <h5>Manage Teachers</h5>
+                                                    <h5>Manage Parents</h5>
                                                 </div>
                                             </div>
 <?php if($msg){?>
@@ -171,9 +218,11 @@ $totalstudents=$query1->num_rows;
                                                             
 <td>
 <a href="edit-parent.php?pid=<?php echo htmlentities($result->id);?>"><i class="fa fa-edit" title="Edit Record"></i> </a> &nbsp;&nbsp;&nbsp;&nbsp;
-<a href="manage-parents.php?did=<?php echo htmlentities($result->id);?>"><i class="fa fa-times" title="Delete"></i> </a> 
-
-
+<form method="post" style="display:inline" onsubmit="return confirm('Delete this parent account? Their children will remain, but will no longer be assigned to this parent.');">
+    <input type="hidden" name="csrf_token" value="<?php echo htmlentities($csrf_token, ENT_QUOTES, 'UTF-8'); ?>">
+    <input type="hidden" name="delete_parent_id" value="<?php echo (int) $result->id; ?>">
+    <button type="submit" name="delete_parent" value="1" class="btn btn-danger btn-xs" aria-label="Delete parent">Delete</button>
+</form>
 
 </td>
 </tr>
@@ -261,5 +310,4 @@ $totalstudents=$query1->num_rows;
         
     </body>
 </html>
-<?php } ?>
 
