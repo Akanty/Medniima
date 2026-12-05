@@ -11,10 +11,17 @@ if (empty($_SESSION['alogin']))
     header("Location: $login_url"); 
     }
     else{
-		$randNo = rand(11111,99999);
-		$parent_no = "MIS/PAR/".$randNo;
+		$parent_no = $_SESSION['new_parent_username'] ?? '';
+		if ($parent_no === '') {
+			$parent_no = "MIS/PAR/" . rand(11111, 99999);
+			$_SESSION['new_parent_username'] = $parent_no;
+		}
 if(isset($_POST['submit']))
 {
+	$default_password = $_POST['default_password'] ?? '';
+	if (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
+		$error = "Default password must be between 8 and 72 characters.";
+	} else {
 $parentname=$_POST['fanme']." ".$_POST['lanme'];
 $email = $_POST['email'];
 $title =$_POST['title'];
@@ -28,9 +35,9 @@ $LGA=$_POST['LGA'];
 $town=$_POST['town'];
 $school_ref=$_POST['school_ref'];
 $pta_exco=$_POST['pta_exco'];
-$children_id = $_POST['children_id'];
-$pta_exco_post = $_POST['pta_exco_post'];
-$student_id = implode(",", $_POST['children_id']);
+$children_id = isset($_POST['children_id']) && is_array($_POST['children_id']) ? $_POST['children_id'] : [];
+$pta_exco_post = $_POST['pta_exco_post'] ?? '';
+$student_id = implode(",", $children_id);
 $status=1;
 
 $InsertData = array(
@@ -41,7 +48,8 @@ $InsertData = array(
 			'phone'=> $phone,
 			'children_id' => $student_id,
 			'occupation'=> $occupation,
-			'password'=> md5(12345),
+			'password'=> ismart_hash_password($default_password),
+			'must_change_password' => 1,
 			'gender'=> $gender,
 			'address' => $address,
 			'state' => $state,
@@ -66,6 +74,7 @@ $InsertData = array(
 if($insertParent)
 {
 $msg=" Parent added successfully";
+unset($_SESSION['new_parent_username']);
 
 //inserting post of parent in pta
 if($pta_exco == 1 && $pta_exco_post !="")
@@ -101,6 +110,7 @@ else
 $error=" Something went wrong. Please try again ";
 }
 }
+	}
 }
 ?>
 <!DOCTYPE html>
@@ -233,7 +243,7 @@ else if($error){?>
 
 <div class="col-md-4">
 <div class="form-group">
-<label for="default" class="control-label">Parent No.</label>
+<label for="default" class="control-label">Parent ID (use this to sign in)</label>
 
 <input type="text" name="username" class="form-control" id="username" value="<?php echo $parent_no;?>" disabled required>
 
@@ -271,6 +281,10 @@ else if($error){?>
               <label class="control-label">Phone Number</label>
               <input type="text" name="phone" class="form-control" placeholder="Phone Number" required>
             </div>
+             <div class="col-md-4 form-group">
+               <label class="control-label" for="default_password">Default Password</label>
+               <input type="password" name="default_password" id="default_password" class="form-control" minlength="8" maxlength="72" autocomplete="new-password" required>
+             </div>
             <div class="col-md-4 form-group form-last">
               <label class="control-label">Email</label>
               <input type="text" name="email" class="form-control" placeholder="Parent Email Address" required>

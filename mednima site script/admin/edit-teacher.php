@@ -35,7 +35,8 @@ $employ_date = $_POST['employdate'];
 $salary = $_POST['salary']; 
 $status=$_POST['status'];
 $decipline = $_POST['decipline'];
-$subject_taken = implode(",",$_POST['subject_to_id']);
+$subject_ids = isset($_POST['subject_to_id']) && is_array($_POST['subject_to_id']) ? $_POST['subject_to_id'] : [];
+$subject_taken = implode(",", $subject_ids);
 
 $update_condition = array('id' =>$tid);
 $UpdateData = array(

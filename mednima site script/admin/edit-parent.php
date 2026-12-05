@@ -39,9 +39,9 @@ $LGA=$_POST['LGA'];
 $town=$_POST['town'];
 $school_ref=$_POST['school_ref'];
 $pta_exco=$_POST['pta_exco'];
-$children_id = $_POST['children_id'];
-$student_id = implode(",", $_POST['children_id']);
-$pta_exco_post = $_POST['pta_exco_post'];
+$children_id = isset($_POST['children_id']) && is_array($_POST['children_id']) ? $_POST['children_id'] : [];
+$student_id = implode(",", $children_id);
+$pta_exco_post = $_POST['pta_exco_post'] ?? '';
 $status=$_POST['status'];
 
 $update_condition = array('id' =>$pid);

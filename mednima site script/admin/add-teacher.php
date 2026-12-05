@@ -11,10 +11,18 @@ if (empty($_SESSION['alogin']))
     header("Location: $login_url"); 
     }
     else{
-		$randNo = rand(11111,99999);
+		$randNo = $_SESSION['new_teacher_id_number'] ?? '';
+		if ($randNo === '') {
+			$randNo = rand(11111, 99999);
+			$_SESSION['new_teacher_id_number'] = $randNo;
+		}
 		$staff_username = "MIS/STA/".$randNo;
 if(isset($_POST['submit']))
 {
+	$default_password = $_POST['default_password'] ?? '';
+	if (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
+		$error = "Default password must be between 8 and 72 characters.";
+	} else {
 $fullname=$_POST['fullanme'];
 $email = $_POST['email'];
 $phone = $_POST['phone'];
@@ -26,12 +34,14 @@ $employ_date = $_POST['employdate'];
 $salary = $_POST['salary']; 
 $status=1;
 $decipline = $_POST['decipline'];
-$subject_taken = implode(",",$_POST['subject_to_id']);
+$subject_ids = isset($_POST['subject_to_id']) && is_array($_POST['subject_to_id']) ? $_POST['subject_to_id'] : [];
+$subject_taken = implode(",", $subject_ids);
 
 $InsertData = array(
 			'fullname' => $fullname,
 			'username' =>  $staff_username,
-			'password'=> md5(12345),
+			'password'=> ismart_hash_password($default_password),
+			'must_change_password' => 1,
 			'phone'=> $phone,
 			'email'=> $email,
 			'address'=> $address,
@@ -48,6 +58,7 @@ $InsertData = array(
 
 if($insertStaff)
 {
+	unset($_SESSION['new_teacher_id_number']);
 	if(!empty($_FILES)){
 		
 		$targetDir = $_SERVER['DOCUMENT_ROOT']."staff_images/";
@@ -70,6 +81,7 @@ $error=" Something went wrong. Please try again";
 }
 
 }
+	}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -159,8 +171,14 @@ else if($error){?>
 <input type="text" name="staffid" class="form-control" id="staffid" value="<?php echo $staff_username;?>" disabled required autocomplete="off">
 </div>
 </div>
+<div class="col-md-4">
+<div class="form-group">
+<label for="default_password" class="control-label">Default Password</label>
+<input type="password" name="default_password" class="form-control" id="default_password" minlength="8" maxlength="72" autocomplete="new-password" required>
+</div>
+</div>
 
-<div class="col-md-9">
+<div class="col-md-5">
 
 <div class="form-group">
 <label for="default" class="control-label">Salary</label>

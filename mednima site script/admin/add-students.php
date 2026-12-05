@@ -11,11 +11,19 @@ if (empty($_SESSION['alogin']))
     header("Location: $login_url"); 
     }
     else{
-		$randNo = rand(11111,99999);
+		$randNo = $_SESSION['new_student_id_number'] ?? '';
+		if ($randNo === '') {
+			$randNo = rand(11111, 99999);
+			$_SESSION['new_student_id_number'] = $randNo;
+		}
 		$reg_no = "MIS/STU/".$randNo;
 $Schoo_House_List = array("RED","BLUE","GREEN","WHITE","YELLOW");
 if(isset($_POST['submit']))
 {
+	$default_password = $_POST['default_password'] ?? '';
+	if (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
+		$error = "Default password must be between 8 and 72 characters.";
+	} else {
 $studentname=$_POST['fullanme'];
 $names = explode(" ", $studentname);
 $email = $iSMartFUN->get_first_char($_POST['fname']).$iSMartFUN->get_first_char($_POST['mname']).$iSMartFUN->get_first_char($_POST['lanme']).$randNo."@mis.com";
@@ -40,7 +48,8 @@ $InsertData = array(
 			'StudentName' => $_POST['fanme']." ".$_POST['manme']." ".$_POST['lanme'],
 			'RollId' =>  $rollid,
 			'StudentEmail'=> $email,
-			'password'=> md5(12345),
+			'password'=> ismart_hash_password($default_password),
+			'must_change_password' => 1,
 			'Gender'=> $gender,
 			'ClassId' => $classid,
 			'DOB' => $dob,
@@ -58,6 +67,7 @@ $InsertData = array(
 
 if($insertStudent)
 {
+	unset($_SESSION['new_student_id_number']);
 	
 	if(!empty($_FILES)){
 		
@@ -86,6 +96,7 @@ $error="Something went wrong. Please try again";
 }
 
 }
+	}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -200,6 +211,12 @@ else if($error){?>
 
 </div>
 </div>
+<div class="col-md-4">
+<div class="form-group">
+<label for="default_password" class="control-label">Default Password</label>
+<input type="password" name="default_password" class="form-control" id="default_password" minlength="8" maxlength="72" autocomplete="new-password" required>
+</div>
+</div>
 
 <div class="col-md-4">
 
@@ -213,6 +230,8 @@ else if($error){?>
 </select>
 </div></div>
 
+</div>
+<div class="row">
 
 <div class="col-md-4">
  <div class="form-group">

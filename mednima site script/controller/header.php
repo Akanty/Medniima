@@ -1,6 +1,8 @@
 <?php
 //ERROR_REPORTING(0);
-session_start();
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_start();
+}
 
 /*
 .............................................................................
@@ -20,6 +22,7 @@ if (!class_exists('mysqli')) {
 }
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/passwords.php';
 if(($db=="" || $db->connect_error))
 {   
     header("Location: /installation/");

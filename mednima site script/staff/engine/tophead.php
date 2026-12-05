@@ -13,7 +13,7 @@
 */
 
 //include '../controller/header.php';
-if($_SESSION['tlogin'] == ""){
+if(empty($_SESSION['tlogin'])){
 ob_end_clean(); // Delete the buffer.
 		$url=''.SITE_URL.'login';
         header("Location: $url");
@@ -23,5 +23,6 @@ ob_end_clean(); // Delete the buffer.
 $get_Teacher_condition['where'] = array('id' =>$_SESSION['tlogin']);
 $get_Teacher_condition['return_type'] = 'single'; 
 $teacher_datail = $iSMartFUN->getTRows("tblteacher",$get_Teacher_condition);
+ismart_enforce_first_login_password_change($teacher_datail->must_change_password ?? 0, 'staff');
 }
 ?>

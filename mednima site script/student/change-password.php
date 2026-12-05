@@ -11,18 +11,20 @@ include("design/nav.html");
 
 if(isset($_POST['submit']))
     {
-$password = md5($_POST['password']);
-$newpassword = md5($_POST['newpassword']);
-$username = $student_datail_list->RollId;
-    $query = $db->query("SELECT * FROM tblstudents WHERE RollId='$username' and password='$password'");
-if($query->num_rows == 1)
-{
-$con= $db->query("update tblstudents set password='$newpassword' where RollId='$username'");
-
-$msg=" Your Password has beign changed succesfully";
-}
-else {
-$error=" $student_datail_list->StudentName Your current password is wrong";    
+$change_result = ismart_change_user_password(
+    $db,
+    'tblstudents',
+    'StudentId',
+    (int) $_SESSION['slogin'],
+    $student_datail_list->password ?? '',
+    $_POST['password'] ?? '',
+    $_POST['newpassword'] ?? '',
+    $_POST['confirmpassword'] ?? ''
+);
+if ($change_result['success']) {
+    $msg = $change_result['message'];
+} else {
+    $error = $change_result['message'];
 }
 }
 ?>
@@ -114,20 +116,20 @@ else if($error){?>
                                                     <div class="form-group has-success">
                                                         <label for="success" class="control-label">Current Password</label>
                                                 		<div class="">
-                                    <input type="password" name="password" class="form-control" required id="success" autocomplete="off">
+                                    <input type="password" name="password" class="form-control" required id="success" autocomplete="current-password">
                                                       
                                                 		</div>
                                                 	</div>
                                                        <div class="form-group has-success">
                                                         <label for="success" class="control-label">New Password</label>
                                                         <div class="">
-                                                            <input type="password" name="newpassword" required class="form-control" id="success" autocomplete="off">
+                                                            <input type="password" name="newpassword" required class="form-control" minlength="8" maxlength="72" id="success" autocomplete="new-password">
                                                         </div>
                                                     </div>
                                                      <div class="form-group has-success">
                                                         <label for="success" class="control-label">Confirm Password</label>
                                                         <div class="">
-                                                            <input type="password" name="confirmpassword" class="form-control" required id="success" autocomplete="off">
+                                                            <input type="password" name="confirmpassword" class="form-control" minlength="8" maxlength="72" required id="success" autocomplete="new-password">
                                                         </div>
                                                     </div>
   <div class="form-group has-success">
