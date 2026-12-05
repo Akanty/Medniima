@@ -208,14 +208,14 @@ while($result = $query->fetch_object())
             <!-- /.content-wrapper -->
         </div>
         <!-- /.main-wrapper -->
-        <script src="<?php echo SITE_URL;?>result/js/jquery/jquery-2.2.4.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/bootstrap/bootstrap.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/pace/pace.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/lobipanel/lobipanel.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/iscroll/iscroll.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/prism/prism.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/select2/select2.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/main.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/jquery/jquery-2.2.4.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/bootstrap/bootstrap.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/pace/pace.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/lobipanel/lobipanel.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/iscroll/iscroll.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/prism/prism.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/select2/select2.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/main.js"></script>
         <script>
             $(function($) {
                 $(".js-states").select2();

@@ -72,12 +72,17 @@ include("nav.html");?>
          
             
             <div class="col-md-4 form-group1">
-              <label class="control-label">State of Origin</label>
-              <input type="text" placeholder="State of Origin" required>
+              <label class="control-label" for="state">State of Origin</label>
+              <select id="state" name="state" class="form-control1" data-nigeria-state data-location-api="../../controller/nigeria-locations.php" required>
+                <option value="">Select State</option>
+              </select>
             </div>
             <div class="col-md-4 form-group1 form-last">
-              <label class="control-label">Local Govt.</label>
-              <input type="text" placeholder="Other Names" required>
+              <label class="control-label" for="LGA">Local Govt.</label>
+              <select id="LGA" name="LGA" class="form-control1" data-nigeria-lga required>
+                <option value="">Select Local Government Area</option>
+              </select>
+              <small data-nigeria-location-status role="status" aria-live="polite"></small>
             </div>
             
             <div class="col-md-4 form-group1 form-last">
@@ -275,4 +280,5 @@ include("nav.html");?>
  </div>
 
 </div>
+        <script src="../../admin/js/nigeria-state-lga.js"></script>
  	<?php include("footer.html");?>

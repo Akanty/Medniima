@@ -1,5 +1,6 @@
 <?php
 include('../controller/header.php');
+include 'engine/tophead.php';
 if(!empty($_POST["classid"])) 
 {
 	$id= $_POST['classid'];

@@ -70,23 +70,18 @@ $sessionid = $db->real_escape_string(strip_tags($_POST['sessionid']));
 $card_pin = $db->real_escape_string(strip_tags($_POST['card_pin']));
 $card_sn = $db->real_escape_string(strip_tags($_POST['card_sn']));
 $scarcth_card_limit = 5;
+$queryResult = false;
 
 
-
-$conditions_check_card["where"] = array("pin" => $card_pin);
-$conditions_check_card["where"] = array("sn" => $card_sn);
-$conditions_check_card["where"] = array("available" => 1);
+$conditions_check_card["where"] = array("pin" => $card_pin, "sn" => $card_sn, "available" => 1);
 $conditions_check_card['return_type'] = 'single'; 
 $check_card_Row = $iSMartFUN->getTRows("tblscracth_card",$conditions_check_card);
-
-$conditions_check_card_["where"] = array("card_id" => $check_card_Row->id);
-$conditions_check_card_['return_type'] = 'single'; 
-
-
 
 if(!$check_card_Row){
 echo "Invalid Scratch Card Details";	
 }else{
+	$conditions_check_card_["where"] = array("card_id" => $check_card_Row->id);
+	$conditions_check_card_['return_type'] = 'single';
 	$check_card_Row_used = $iSMartFUN->getTRows("tblscracth_card_use",$conditions_check_card_);
 	if($check_card_Row_used && ($check_card_Row_used->class_id !=$classid || $check_card_Row_used->term_id !=$termid || $check_card_Row_used->session_id !=$sessionid)){
 	echo "Scratch Card Previously Used";
@@ -277,7 +272,7 @@ echo htmlentities("Invalid Reg No");
                                                 
                                                 
                             
-                            <?php if($queryResult->num_rows > 0)
+                            <?php if($queryResult && $queryResult->num_rows > 0)
 {?><br />
                                           <a href="#" onclick="PrintDiv();" class="btn btn-danger pull-right"><i class="fa fa-print"></i> Print</a>
    <?php }?>                                        
@@ -321,7 +316,7 @@ echo htmlentities("Invalid Reg No");
        var divToPrint = document.getElementById('divToPrint');
        var popupWin = window.open('', '_blank', 'width=600,height=600');
        popupWin.document.open();
-       popupWin.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><title><?php echo $student_datail_list->StudentName;?> | <?php echo $sessionid."/".($sessionid+1);?>  <?php echo htmlentities($Term_name->term);?> Result</title><meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport"><link rel="stylesheet" href="<?php echo SITE_URL;?>res/css/bootstrap.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.5.0/css/font-awesome.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/ionicons/2.0.1/css/ionicons.min.css"><link rel="stylesheet" href="<?php echo SITE_URL;?>res/css/AdminLTE.min.css"></head><body onload="window.print()">' + divToPrint.innerHTML + '</body></html>');
+       popupWin.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><meta http-equiv="X-UA-Compatible" content="IE=edge"><title><?php echo json_encode(isset($student_datail_list->StudentName) ? $student_datail_list->StudentName : '');?> | <?php echo json_encode(isset($sessionid) ? $sessionid . '/' . ((int) $sessionid + 1) : '');?> <?php echo json_encode(isset($Term_name->term) ? $Term_name->term : '');?> Result</title><meta content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" name="viewport"><link rel="stylesheet" href="<?php echo SITE_URL;?>res/css/bootstrap.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.5.0/css/font-awesome.min.css"><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/ionicons/2.0.1/css/ionicons.min.css"><link rel="stylesheet" href="<?php echo SITE_URL;?>res/css/AdminLTE.min.css"></head><body onload="window.print()">' + divToPrint.innerHTML + '</body></html>');
         popupWin.document.close();
             }
  </script>

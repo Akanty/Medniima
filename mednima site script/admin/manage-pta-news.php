@@ -208,18 +208,18 @@ foreach($pTAnews_list as $result)
         <!-- /.main-wrapper -->
 
         <!-- ========== COMMON JS FILES ========== -->
-        <script src="<?php echo SITE_URL;?>result/js/jquery/jquery-2.2.4.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/bootstrap/bootstrap.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/pace/pace.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/lobipanel/lobipanel.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/iscroll/iscroll.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/jquery/jquery-2.2.4.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/bootstrap/bootstrap.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/pace/pace.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/lobipanel/lobipanel.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/iscroll/iscroll.js"></script>
 
         <!-- ========== PAGE JS FILES ========== -->
-        <script src="<?php echo SITE_URL;?>result/js/prism/prism.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/DataTables/datatables.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/prism/prism.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/DataTables/datatables.min.js"></script>
 
         <!-- ========== THEME JS ========== -->
-        <script src="<?php echo SITE_URL;?>result/js/main.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/main.js"></script>
         <script>
             $(function($) {
                 $('#example').DataTable();

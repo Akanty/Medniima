@@ -17,8 +17,15 @@ if (empty($_SESSION['alogin']))
 	$parent_condtion['where'] = array('id' => $pid);
 	$parent_condtion['return_type'] = 'single'; 
 	$parent_query = $iSMartFUN->getTRows("tblparent",$parent_condtion);
-	$children_in = explode(",",$parent_query->children_id);
+	$children_in = array();
+	$children_result = $db->query('SELECT `StudentId` FROM `tblstudents` WHERE `parent_id` = ' . $pid);
+	if ($children_result) {
+		while ($child = $children_result->fetch_assoc()) {
+			$children_in[] = (int) $child['StudentId'];
+		}
+	}
 	
+	$pta_post_detail = null;
 	$parent_name = explode(" ",$parent_query->fullname);
 
 if($parent_query){
@@ -26,77 +33,132 @@ if($parent_query){
 
 if(isset($_POST['submit']))
 {
-$parentname=$_POST['fanme']." ".$_POST['lanme'];
-$email = $_POST['email'];
-$title =$_POST['title'];
-$username = $parent_no; 
-$gender=$_POST['gender'];  
-$address=$_POST['address'];
-$occupation=$_POST['occupation'];
-$phone = $_POST['phone'];
-$state=$_POST['state'];
-$LGA=$_POST['LGA'];
-$town=$_POST['town'];
-$school_ref=$_POST['school_ref'];
-$pta_exco=$_POST['pta_exco'];
-$children_id = isset($_POST['children_id']) && is_array($_POST['children_id']) ? $_POST['children_id'] : [];
-$student_id = implode(",", $children_id);
-$pta_exco_post = $_POST['pta_exco_post'] ?? '';
-$status=$_POST['status'];
+	$requiredFields = array('fanme', 'lanme', 'title', 'email', 'phone', 'gender', 'occupation', 'address', 'state', 'LGA', 'town', 'school_ref', 'pta_exco');
+	foreach ($requiredFields as $field) {
+		if (!isset($_POST[$field]) || !is_string($_POST[$field])) {
+			$error = 'Please complete all parent information fields.';
+			break;
+		}
+	}
 
-$update_condition = array('id' =>$pid);
-$UpdateData = array(
-			'title' => $title,
+	$children_id = isset($_POST['children_id']) && is_array($_POST['children_id']) ? $_POST['children_id'] : array();
+	$pta_exco_post = isset($_POST['pta_exco_post']) && is_string($_POST['pta_exco_post']) ? $_POST['pta_exco_post'] : '';
+	$status = isset($_POST['status']) && is_string($_POST['status']) ? $_POST['status'] : $parent_query->status;
+	if ($error === '' && (!in_array($_POST['pta_exco'], array('0', '1'), true) || !in_array($status, array('0', '1'), true) || !in_array($_POST['gender'], array('Male', 'Female'), true) || !in_array($_POST['school_ref'], array('1', '2'), true))) {
+		$error = 'Please provide valid parent, school, gender, and account status values.';
+	}
+	if ($error === '' && $_POST['pta_exco'] === '1' && trim($pta_exco_post) === '') {
+		$error = "Please enter the parent's PTA position.";
+	}
+
+	$photo = $parent_query->p_photo;
+	$newPhotoPath = null;
+	if ($error === '' && isset($_FILES['file']) && $_FILES['file']['error'] !== UPLOAD_ERR_NO_FILE) {
+		if ($_FILES['file']['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+			$error = 'The parent photo could not be uploaded. Please try again.';
+		} else {
+			$imageInfo = new finfo(FILEINFO_MIME_TYPE);
+			$mimeType = $imageInfo->file($_FILES['file']['tmp_name']);
+			$allowedImageTypes = array(
+				'image/jpeg' => 'jpg',
+				'image/png' => 'png',
+				'image/gif' => 'gif',
+				'image/webp' => 'webp'
+			);
+			if (!isset($allowedImageTypes[$mimeType])) {
+				$error = 'Please upload a JPEG, PNG, GIF, or WebP parent photo.';
+			} else {
+				$photo = $pid . '-' . bin2hex(random_bytes(8)) . '.' . $allowedImageTypes[$mimeType];
+				$newPhotoPath = __DIR__ . '/../parent_passport/' . $photo;
+				if (!move_uploaded_file($_FILES['file']['tmp_name'], $newPhotoPath)) {
+					$error = 'The parent photo could not be saved. Please try again.';
+					$newPhotoPath = null;
+				}
+			}
+		}
+	}
+
+	if ($error === '') {
+		$parentname = trim($_POST['fanme'] . ' ' . $_POST['lanme']);
+		$update_condition = array('id' => $pid);
+		$UpdateData = array(
+			'title' => $_POST['title'],
 			'fullname' => $parentname,
-			'email'=> $email,
-			'phone'=> $phone,
-			'children_id' => $student_id,
-			'occupation'=> $occupation,
-			'gender'=> $gender,
-			'address' => $address,
-			'state' => $state,
-			'LGA' => $LGA,
-			'town' => $town,
-			'school_ref' => $school_ref,
-			'pta_exco' => $pta_exco,
-			'status' => $status
-			);
-			
-			$UpdateParent = $iSMartFUN->UpdateTable("tblparent",$UpdateData,$update_condition);
-			
+			'email' => $_POST['email'],
+			'phone' => $_POST['phone'],
+			'occupation' => $_POST['occupation'],
+			'gender' => $_POST['gender'],
+			'address' => $_POST['address'],
+			'state' => $_POST['state'],
+			'LGA' => $_POST['LGA'],
+			'town' => $_POST['town'],
+			'school_ref' => $_POST['school_ref'],
+			'pta_exco' => $_POST['pta_exco'],
+			'status' => $status,
+			'p_photo' => $photo
+		);
 
-if($UpdateParent)
-{
-	
-$pta_list_condtion['where'] = array('parent_id' => $pid);
-$pta_list_condtion['return_type'] = 'single'; 
-$pta_post_detail = $iSMartFUN->getTRows("tblpta_excos",$pta_list_condtion);	
-	
-	//inserting post of parent in pta
-if($pta_exco == 0 && $pta_post_detail)
-{
-	$db->query("delete from tblpta_excos where parent_id='$pid'");
-	
-}elseif(!$pta_post_detail && $pta_exco == 1){
-	$InsertPTAData = array(
-			'parent_id' => $pid,
-			'post' => $pta_exco_post,
-			);
-	$iSMartFUN->insertTable("tblpta_excos",$InsertPTAData);
-		
-}elseif($pta_post_detail && $pta_exco == 1){
-	$db->query("UPDATE tblpta_excos set post='$pta_exco_post' where parent_id='$pid'");
-	
-}
-	
-	
-	
-$msg=" Parent Info Updated successfully";
-}
-else 
-{
-$error=" Something went wrong. Please try again ";
-}
+		$UpdateParent = $iSMartFUN->UpdateTable('tblparent', $UpdateData, $update_condition);
+		$UpdateChildren = $UpdateParent && $iSMartFUN->assignParentChildren($pid, $children_id);
+		$ptaSaved = $UpdateChildren;
+		$hasPtaPost = false;
+		if ($ptaSaved) {
+			try {
+				$ptaQuery = $db->prepare('SELECT `parent_id` FROM `tblpta_excos` WHERE `parent_id` = ? LIMIT 1');
+				if (!$ptaQuery) {
+					throw new RuntimeException('Unable to prepare PTA record lookup: ' . $db->error);
+				}
+				$ptaQuery->bind_param('i', $pid);
+				$ptaQuery->execute();
+				$ptaQuery->store_result();
+				$hasPtaPost = $ptaQuery->num_rows > 0;
+				$ptaQuery->close();
+
+				if ($_POST['pta_exco'] === '0' && $hasPtaPost) {
+					$ptaStatement = $db->prepare('DELETE FROM `tblpta_excos` WHERE `parent_id` = ?');
+					if (!$ptaStatement || !$ptaStatement->bind_param('i', $pid) || !$ptaStatement->execute()) {
+						throw new RuntimeException('Unable to remove PTA record: ' . $db->error);
+					}
+				} elseif ($_POST['pta_exco'] === '1') {
+					if ($hasPtaPost) {
+						$ptaStatement = $db->prepare('UPDATE `tblpta_excos` SET `post` = ? WHERE `parent_id` = ?');
+						$ptaSaved = $ptaStatement && $ptaStatement->bind_param('si', $pta_exco_post, $pid) && $ptaStatement->execute();
+					} else {
+						$ptaStatement = $db->prepare('INSERT INTO `tblpta_excos` (`parent_id`, `post`) VALUES (?, ?)');
+						$ptaSaved = $ptaStatement && $ptaStatement->bind_param('is', $pid, $pta_exco_post) && $ptaStatement->execute();
+					}
+					if (!$ptaSaved) {
+						throw new RuntimeException('Unable to save PTA record: ' . $db->error);
+					}
+				}
+				if (isset($ptaStatement)) {
+					$ptaStatement->close();
+				}
+			} catch (mysqli_sql_exception $exception) {
+				error_log('Unable to update parent PTA information: ' . $exception->getMessage());
+				$ptaSaved = false;
+			} catch (RuntimeException $exception) {
+				error_log($exception->getMessage());
+				$ptaSaved = false;
+			}
+		}
+
+		if ($ptaSaved) {
+			$msg = 'Parent Info Updated successfully';
+			foreach ($UpdateData as $field => $value) {
+				$parent_query->$field = $value;
+			}
+			$parent_query->Gender = $parent_query->gender;
+			$parent_name = explode(' ', $parent_query->fullname);
+			$children_in = array_map('intval', $children_id);
+		} else {
+			if (!$UpdateParent && $newPhotoPath !== null && is_file($newPhotoPath)) {
+				unlink($newPhotoPath);
+			}
+			error_log('Unable to update parent information or related records: ' . $db->error);
+			$error = 'Unable to update parent information. Please try again.';
+		}
+	}
 }
 
 ?>
@@ -215,6 +277,14 @@ if($parent_query->title == $Parent_t){
 
 </div>
 
+<div class="row">
+<div class="col-md-4 form-group">
+<label for="parent-photo" class="control-label">Parent Photo</label>
+<div><img src="<?php echo !empty($parent_query->p_photo) ? SITE_URL . 'parent_passport/' . rawurlencode($parent_query->p_photo) : SITE_URL . 'images/am.png'; ?>" alt="Parent photo" width="120" height="120" id="StudentPhoto"></div>
+<input name="file" id="parent-photo" accept="image/*" type="file" onchange="readURL(this);">
+</div>
+</div>
+
 
 <div class="row">
 
@@ -235,7 +305,7 @@ if($parent_query->title == $Parent_t){
 
 <select name="gender" class="form-control" id="gender" required="required">
 <?php  
-$gndr=$parent_query->Gender;
+$gndr=$parent_query->gender;
 if($gndr=="Male")
 {
 ?>
@@ -307,12 +377,23 @@ $pta_post_detail = $iSMartFUN->getTRows("tblpta_excos",$pta_list_condtion);
 <div class="row">
 
  <div class="col-md-4 form-group">
-              <label class="control-label">State of Origin</label>
-              <input type="text" name="state" class="form-control" value="<?php echo htmlentities($parent_query->state);?>" placeholder="State of Origin" required>
+              <label for="state" class="control-label">State of Origin</label>
+              <select id="state" name="state" class="form-control" data-nigeria-state data-location-api="<?php echo SITE_URL; ?>controller/nigeria-locations.php" required>
+                <option value="">Select State</option>
+                <?php if (!empty($parent_query->state)) { $savedState = (string) $parent_query->state; ?>
+                <option value="<?php echo htmlentities($savedState, ENT_QUOTES, 'UTF-8'); ?>" selected><?php echo htmlentities($savedState, ENT_QUOTES, 'UTF-8'); ?></option>
+                <?php } ?>
+              </select>
             </div>
             <div class="col-md-4 form-group form-last">
-              <label class="control-label">Local Govt.</label>
-              <input type="text" name="LGA" class="form-control"  value="<?php echo htmlentities($parent_query->LGA);?>"placeholder="Local Govt." required>
+              <label for="LGA" class="control-label">Local Govt.</label>
+              <select id="LGA" name="LGA" class="form-control" data-nigeria-lga required>
+                <option value="">Select Local Government Area</option>
+                <?php if (!empty($parent_query->LGA)) { $savedLga = (string) $parent_query->LGA; ?>
+                <option value="<?php echo htmlentities($savedLga, ENT_QUOTES, 'UTF-8'); ?>" selected><?php echo htmlentities($savedLga, ENT_QUOTES, 'UTF-8'); ?></option>
+                <?php } ?>
+              </select>
+              <small class="help-block" data-nigeria-location-status role="status" aria-live="polite"></small>
             </div>
             
             <div class="col-md-4 form-group form-last">
@@ -371,7 +452,7 @@ foreach($student_list as $result)
 $class_list_condtion['where'] = array('id' => $result->ClassId);
 $class_list_condtion['return_type'] = 'single'; 
 $class_detail = $iSMartFUN->getTRows("tblclasses",$class_list_condtion);
-if(in_array($result->StudentId, $children_in)) {
+if(in_array((int) $result->StudentId, $children_in, true)) {
   ?>
 
 <option value="<?php echo htmlentities($result->StudentId); ?>" selected><?php echo htmlentities($result->StudentName); ?> - &nbsp;<?php echo htmlentities($class_detail->ClassName); ?> </option>
@@ -419,7 +500,6 @@ if(in_array($result->StudentId, $children_in)) {
         <script src="js/iscroll/iscroll.js"></script>
         <script src="js/prism/prism.js"></script>
         <script src="js/select2/select2.min.js"></script>
-        <script src="js/main.js"></script>
         <script>
             $(function($) {
                 $(".js-states").select2();
@@ -433,11 +513,10 @@ if(in_array($result->StudentId, $children_in)) {
         </script>
         
         
-        <script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-		<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
 			<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
             <script src="https://cdn.jsdelivr.net/npm/eonasdan-bootstrap-datetimepicker@4.17.47/build/js/bootstrap-datetimepicker.min.js"></script>
    <script src="<?php echo SITE_URL;?>css/select2/select2.full.min.js"></script>
+        <script src="js/main.js"></script>
 <script type="text/javascript">
             $(function () {
 				
@@ -481,7 +560,7 @@ $(".select2").select2();
      <script>
 function getPTAPost(val) {
 	var pta_exco=$(".pta_exco").val();
-	var input ='<div class="col-md-4 form-group"><label for="pta_exco_post" class="control-label">Post Held in PTA </label><input type="text" name="pta_exco_post" class="form-control" value="<?php echo $pta_post_detail->post;?>" placeholder="Enter Parent Post In PTA meeting" required></div>';
+	var input ='<div class="col-md-4 form-group"><label for="pta_exco_post" class="control-label">Post Held in PTA </label><input type="text" name="pta_exco_post" class="form-control" value="<?php echo isset($pta_post_detail->post) ? htmlentities($pta_post_detail->post, ENT_QUOTES, 'UTF-8') : '';?>" placeholder="Enter Parent Post In PTA meeting" required></div>';
 	if(pta_exco == 1){
         $("#reslt").html(input);
 	}else{
@@ -494,7 +573,7 @@ function getPTAPost(val) {
     <script>
 function PTAPost() {
 	var pta_exco = <?php echo $parent_query->pta_exco;?>;
-	var input ='<div class="col-md-4 form-group"><label for="pta_exco_post" class="control-label">Post Held in PTA </label><input type="text" name="pta_exco_post" class="form-control" value="<?php echo $pta_post_detail->post;?>" placeholder="Enter Parent Post In PTA meeting" required></div>';
+	var input ='<div class="col-md-4 form-group"><label for="pta_exco_post" class="control-label">Post Held in PTA </label><input type="text" name="pta_exco_post" class="form-control" value="<?php echo isset($pta_post_detail->post) ? htmlentities($pta_post_detail->post, ENT_QUOTES, 'UTF-8') : '';?>" placeholder="Enter Parent Post In PTA meeting" required></div>';
 	if(pta_exco == 1){
         $("#reslt").html(input);
 	}else{
@@ -506,6 +585,7 @@ PTAPost();
 </script>  
         
         
+        <script src="js/nigeria-state-lga.js"></script>
     </body>
 </html>
 <?php }else{

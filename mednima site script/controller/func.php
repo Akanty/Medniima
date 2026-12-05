@@ -206,32 +206,173 @@ public function insertTable($table,$data){
 	 * @param array where condition on updating data
 	 */
 	public function UpdateTable($table,$data,$conditions){
-		if(!empty($data) && is_array($data)){
-			$colvalSet = '';
-			$whereSql = '';
-			$i = 0;
-			
-			foreach($data as $key=>$val){
-				$pre = ($i > 0)?', ':'';
-				$colvalSet .= $pre.$key."='".$val."'";
-				$i++;
-			}
-			if(!empty($conditions)&& is_array($conditions)){
-				$whereSql .= ' WHERE ';
-				$i = 0;
-				foreach($conditions as $key => $value){
-					$pre = ($i > 0)?' AND ':'';
-					$whereSql .= $pre.$key." = '".$value."'";
-					$i++;
+		if (!is_string($table) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $table) || empty($data) || !is_array($data) || empty($conditions) || !is_array($conditions)) {
+			return false;
+		}
+
+		$validateColumns = static function ($values) {
+			foreach (array_keys($values) as $column) {
+				if (!is_string($column) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/D', $column)) {
+					return false;
 				}
 			}
-			$query = "UPDATE ".$table." SET ".$colvalSet.$whereSql;
-			$update = $this->db->query($query);
-			return $update?$this->db->affected_rows:false;
-		}else{
+			return true;
+		};
+		if (!$validateColumns($data) || !$validateColumns($conditions)) {
+			return false;
+		}
+
+		$setParts = array();
+		foreach (array_keys($data) as $column) {
+			$setParts[] = '`' . $column . '` = ?';
+		}
+		$whereParts = array();
+		foreach (array_keys($conditions) as $column) {
+			$whereParts[] = '`' . $column . '` = ?';
+		}
+		$sql = 'UPDATE `' . $table . '` SET ' . implode(', ', $setParts) . ' WHERE ' . implode(' AND ', $whereParts);
+		$values = array_merge(array_values($data), array_values($conditions));
+
+		try {
+			$statement = $this->db->prepare($sql);
+			if (!$statement) {
+				error_log('Unable to prepare database update: ' . $this->db->error);
+				return false;
+			}
+
+			$bindParameters = array(str_repeat('s', count($values)));
+			foreach ($values as $index => &$value) {
+				$bindParameters[] = &$value;
+			}
+			unset($value);
+
+			if (!call_user_func_array(array($statement, 'bind_param'), $bindParameters)) {
+				error_log('Unable to bind database update parameters: ' . $statement->error);
+				$statement->close();
+				return false;
+			}
+
+			$updated = $statement->execute();
+			if (!$updated) {
+				error_log('Unable to execute database update: ' . $statement->error);
+			}
+			$statement->close();
+			return $updated;
+		} catch (mysqli_sql_exception $exception) {
+			error_log('Unable to update database record: ' . $exception->getMessage());
 			return false;
 		}
 	}	
+
+	public function assignParentChildren($parentId, $studentIds){
+		if ((!is_int($parentId) && !is_string($parentId)) || !ctype_digit((string) $parentId) || (int) $parentId < 1 || !is_array($studentIds)) {
+			return false;
+		}
+
+		$parentId = (int) $parentId;
+		$normalizedStudentIds = array();
+		foreach ($studentIds as $studentId) {
+			if ((!is_int($studentId) && !is_string($studentId)) || !ctype_digit((string) $studentId) || (int) $studentId < 1) {
+				return false;
+			}
+			$normalizedStudentIds[] = (int) $studentId;
+		}
+		$studentIds = array_values(array_unique($normalizedStudentIds));
+
+		try {
+			$this->db->begin_transaction();
+
+			$parentStatement = $this->db->prepare('SELECT `id` FROM `tblparent` WHERE `id` = ?');
+			if (!$parentStatement || !$parentStatement->bind_param('i', $parentId) || !$parentStatement->execute() || !$parentStatement->store_result() || $parentStatement->num_rows !== 1) {
+				if ($parentStatement) {
+					$parentStatement->close();
+				}
+				$this->db->rollback();
+				return false;
+			}
+			$parentStatement->close();
+
+			if ($studentIds) {
+				$studentIdList = implode(',', $studentIds);
+				$studentResult = $this->db->query('SELECT `StudentId` FROM `tblstudents` WHERE `StudentId` IN (' . $studentIdList . ')');
+				if (!$studentResult || $studentResult->num_rows !== count($studentIds)) {
+					$this->db->rollback();
+					return false;
+				}
+			}
+
+			$unassignStatement = $this->db->prepare('UPDATE `tblstudents` SET `parent_id` = 0 WHERE `parent_id` = ?');
+			if (!$unassignStatement || !$unassignStatement->bind_param('i', $parentId) || !$unassignStatement->execute()) {
+				if ($unassignStatement) {
+					$unassignStatement->close();
+				}
+				$this->db->rollback();
+				return false;
+			}
+			$unassignStatement->close();
+
+			if ($studentIds) {
+				$assignStatement = $this->db->prepare('UPDATE `tblstudents` SET `parent_id` = ? WHERE `StudentId` IN (' . implode(',', $studentIds) . ')');
+				if (!$assignStatement || !$assignStatement->bind_param('i', $parentId) || !$assignStatement->execute()) {
+					if ($assignStatement) {
+						$assignStatement->close();
+					}
+					$this->db->rollback();
+					return false;
+				}
+				$assignStatement->close();
+			}
+
+			if (!$this->syncParentChildren()) {
+				$this->db->rollback();
+				return false;
+			}
+
+			return $this->db->commit();
+		} catch (mysqli_sql_exception $exception) {
+			$this->db->rollback();
+			error_log('Unable to assign students to parent: ' . $exception->getMessage());
+			return false;
+		}
+	}
+
+	public function syncParentChildren(){
+		try {
+			$parentsResult = $this->db->query('SELECT `id` FROM `tblparent`');
+			$studentsResult = $this->db->query('SELECT `StudentId`, `parent_id` FROM `tblstudents` WHERE `parent_id` > 0 ORDER BY `StudentId`');
+			if (!$parentsResult || !$studentsResult) {
+				error_log('Unable to load parent-child assignments: ' . $this->db->error);
+				return false;
+			}
+
+			$childrenByParent = array();
+			while ($student = $studentsResult->fetch_assoc()) {
+				$childrenByParent[(int) $student['parent_id']][] = (int) $student['StudentId'];
+			}
+
+			$updateStatement = $this->db->prepare('UPDATE `tblparent` SET `children_id` = ? WHERE `id` = ?');
+			if (!$updateStatement) {
+				error_log('Unable to prepare parent-child assignment update: ' . $this->db->error);
+				return false;
+			}
+
+			while ($parent = $parentsResult->fetch_assoc()) {
+				$parentId = (int) $parent['id'];
+				$children = implode(',', $childrenByParent[$parentId] ?? array());
+				if (!$updateStatement->bind_param('si', $children, $parentId) || !$updateStatement->execute()) {
+					error_log('Unable to synchronize parent-child assignments: ' . $this->db->error);
+					$updateStatement->close();
+					return false;
+				}
+			}
+
+			$updateStatement->close();
+			return true;
+		} catch (mysqli_sql_exception $exception) {
+			error_log('Unable to synchronize parent-child assignments: ' . $exception->getMessage());
+			return false;
+		}
+	}
 				
 				
 				

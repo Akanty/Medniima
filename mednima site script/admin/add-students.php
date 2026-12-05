@@ -3,100 +3,93 @@ $msg = '';
 $error = '';
 
 session_start();
-//error_reporting(0);
 include('../controller/header.php');
-if (empty($_SESSION['alogin']))
-    {   
-   $login_url=''.SITE_URL.'login';   
-    header("Location: $login_url"); 
-    }
-    else{
-		$randNo = $_SESSION['new_student_id_number'] ?? '';
-		if ($randNo === '') {
-			$randNo = rand(11111, 99999);
-			$_SESSION['new_student_id_number'] = $randNo;
-		}
-		$reg_no = "MIS/STU/".$randNo;
-$Schoo_House_List = array("RED","BLUE","GREEN","WHITE","YELLOW");
-if(isset($_POST['submit']))
-{
+if (empty($_SESSION['alogin'])) {
+	header('Location: ' . SITE_URL . 'login');
+	exit();
+}
+
+$randNo = $_SESSION['new_student_id_number'] ?? '';
+if ($randNo === '') {
+	$randNo = rand(11111, 99999);
+	$_SESSION['new_student_id_number'] = $randNo;
+}
+$reg_no = "MIS/STU/" . $randNo;
+$Schoo_House_List = array("RED", "BLUE", "GREEN", "WHITE", "YELLOW");
+
+if (isset($_POST['submit'])) {
 	$default_password = $_POST['default_password'] ?? '';
+	$required_fields = array('fanme', 'manme', 'lanme', 'gender', 'class', 'dob', 'address', 'state', 'LGA', 'town', 'sport_house');
+	$has_required_fields = true;
+	foreach ($required_fields as $field) {
+		if (!isset($_POST[$field]) || !is_string($_POST[$field]) || trim($_POST[$field]) === '') {
+			$has_required_fields = false;
+			break;
+		}
+	}
+	$upload = $_FILES['file'] ?? null;
+	$upload_error = is_array($upload) ? ($upload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+	$temp_file = is_array($upload) ? ($upload['tmp_name'] ?? '') : '';
+
 	if (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
 		$error = "Default password must be between 8 and 72 characters.";
+	} elseif (!$has_required_fields) {
+		$error = "Please complete all required student information.";
+	} elseif ($upload_error !== UPLOAD_ERR_OK || !is_string($temp_file) || !is_uploaded_file($temp_file)) {
+		$error = "Please select a student photo and try again.";
 	} else {
-$studentname=$_POST['fullanme'];
-$names = explode(" ", $studentname);
-$email = $iSMartFUN->get_first_char($_POST['fname']).$iSMartFUN->get_first_char($_POST['mname']).$iSMartFUN->get_first_char($_POST['lanme']).$randNo."@mis.com";
-$rollid=$reg_no; 
-$studentemail=$_POST['emailid']; 
-$gender=$_POST['gender']; 
-$classid=$_POST['class']; 
-$dob=$_POST['dob']; 
-$address=$_POST['address'];
-$state=$_POST['state'];
-$LGA=$_POST['LGA'];
-$town=$_POST['town'];
-$F_school_name=$_POST['F_school_name'];
-$F_school_date=$_POST['F_school_date'];
-$F_school_address=$_POST['F_school_address']; 
-$sport_house = $_POST['sport_house']; 
-$status=1;
+		$image_info = getimagesize($temp_file);
+		$image_extensions = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp');
+		$image_type = is_array($image_info) ? ($image_info['mime'] ?? '') : '';
+		$target_dir = __DIR__ . '/../student_passport/';
+		if (!isset($image_extensions[$image_type]) || !is_dir($target_dir) || !is_writable($target_dir)) {
+			$error = "The selected photo is invalid or could not be saved. Please try another photo.";
+		} else {
+			$first_name = trim($_POST['fanme']);
+			$middle_name = trim($_POST['manme']);
+			$last_name = trim($_POST['lanme']);
+			$student_name = trim($first_name . ' ' . $middle_name . ' ' . $last_name);
+			$email = substr($first_name, 0, 1) . substr($middle_name, 0, 1) . substr($last_name, 0, 1) . $randNo . "@mis.com";
+			$new_file_name = $randNo . '-' . bin2hex(random_bytes(4)) . '.' . $image_extensions[$image_type];
+			$target_file = $target_dir . $new_file_name;
 
+			if (!move_uploaded_file($temp_file, $target_file)) {
+				$error = "The student photo could not be saved. Please try again.";
+			} else {
+				$insert_data = array(
+					'StudentName' => $student_name,
+					'RollId' => $reg_no,
+					'StudentEmail' => $email,
+					'password' => ismart_hash_password($default_password),
+					'must_change_password' => 1,
+					'photo' => $new_file_name,
+					'Gender' => $_POST['gender'],
+					'ClassId' => $_POST['class'],
+					'DOB' => $_POST['dob'],
+					'address' => $_POST['address'],
+					'state' => $_POST['state'],
+					'LGA' => $_POST['LGA'],
+					'town' => $_POST['town'],
+					'F_school_name' => isset($_POST['F_school_name']) && is_string($_POST['F_school_name']) ? $_POST['F_school_name'] : '',
+					'F_school_address' => isset($_POST['F_school_address']) && is_string($_POST['F_school_address']) ? $_POST['F_school_address'] : '',
+					'F_school_date' => isset($_POST['F_school_date']) && is_string($_POST['F_school_date']) && $_POST['F_school_date'] !== '' ? $_POST['F_school_date'] : '0000-00-00',
+					'sport_house' => $_POST['sport_house'],
+					'Status' => 1
+				);
+				$insert_student = $iSMartFUN->insertTable("tblstudents", $insert_data);
 
+				if ($insert_student) {
+					unset($_SESSION['new_student_id_number']);
+					header('Location: ' . SITE_URL . 'admin/add-parent.php?sid=' . (int) $insert_student);
+					exit();
+				}
 
-$InsertData = array(
-			'StudentName' => $_POST['fanme']." ".$_POST['manme']." ".$_POST['lanme'],
-			'RollId' =>  $rollid,
-			'StudentEmail'=> $email,
-			'password'=> ismart_hash_password($default_password),
-			'must_change_password' => 1,
-			'Gender'=> $gender,
-			'ClassId' => $classid,
-			'DOB' => $dob,
-			'address' => $address,
-			'state' => $state,
-			'LGA' => $LGA,
-			'town' => $town,
-			'F_school_name' => $F_school_name,
-			'F_school_address' => $F_school_address,
-			'F_school_date' => $F_school_date,
-			'sport_house' => $sport_house,
-			'Status' => $status
-			);
-			$insertStudent = $iSMartFUN->insertTable("tblstudents",$InsertData);
-
-if($insertStudent)
-{
-	unset($_SESSION['new_student_id_number']);
-	
-	if(!empty($_FILES)){
-		
-	$targetDir = $_SERVER['DOCUMENT_ROOT']."student_passport/";
-	$fileName = $_FILES['file']['name'];
-	$File_Ext           = substr($fileName, strrpos($fileName, '.')); //get file extention
-	$NewFileName        = $randNo.$File_Ext; //new file name
-	
-	$targetFile = $targetDir.$NewFileName;
-	if(move_uploaded_file($_FILES['file']['tmp_name'],$targetFile)){
-		$db->query("UPDATE tblstudents set photo='$NewFileName' where StudentId='$insertStudent'");	
+				unlink($target_file);
+				$error = "Something went wrong. Please try again";
+			}
+		}
 	}
-		
-	}
-	
-	
-	
-$msg="Student added successfully";
-
-$addparent_url = SITE_URL."admin/add-parent.php?sid=$insertStudent";   
-    header("Location: $addparent_url"); 
 }
-else 
-{
-$error="Something went wrong. Please try again";
-}
-
-}
-	}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -257,7 +250,7 @@ else if($error){?>
 						    <img src="../images/small_photo.jpg" alt="." class="w-full" id="StudentPhoto">
 						    <div class="post-file">
 							<i class="fa fa-camera fa-2x"  style="margin:7px;"></i>
-							<input name="file" id="image" multiple accept="image/*" type="file" onchange="readURL(this);" required>
+							<input name="file" id="image" accept="image/*" type="file" onchange="readURL(this);" required>
 							</div>
 						   
 						    
@@ -271,12 +264,17 @@ else if($error){?>
 <div class="row">
 
  <div class="col-md-4 form-group">
-              <label class="control-label">State of Origin</label>
-              <input type="text" name="state" class="form-control" placeholder="State of Origin" required>
+              <label for="state" class="control-label">State of Origin</label>
+              <select id="state" name="state" class="form-control" data-nigeria-state data-location-api="<?php echo SITE_URL; ?>controller/nigeria-locations.php" required>
+                <option value="">Select State</option>
+              </select>
             </div>
             <div class="col-md-4 form-group form-last">
-              <label class="control-label">Local Govt.</label>
-              <input type="text" name="LGA" class="form-control" placeholder="Local Govt." required>
+              <label for="LGA" class="control-label">Local Govt.</label>
+              <select id="LGA" name="LGA" class="form-control" data-nigeria-lga required>
+                <option value="">Select Local Government Area</option>
+              </select>
+              <small class="help-block" data-nigeria-location-status role="status" aria-live="polite"></small>
             </div>
             
             <div class="col-md-4 form-group form-last">
@@ -395,8 +393,6 @@ echo "<option value='$Schoo_House'>$Schoo_House</option>";
         </script>
         
         
-        <script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-		<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
 			<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
             <script src="https://cdn.jsdelivr.net/npm/eonasdan-bootstrap-datetimepicker@4.17.47/build/js/bootstrap-datetimepicker.min.js"></script>
    
@@ -440,6 +436,6 @@ $('#datetimepicker2').datetimepicker({
 </script>
         
         
+        <script src="js/nigeria-state-lga.js"></script>
     </body>
 </html>
-<?PHP } ?>

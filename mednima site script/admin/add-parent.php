@@ -18,8 +18,18 @@ if (empty($_SESSION['alogin']))
 		}
 if(isset($_POST['submit']))
 {
+	$children_id = isset($_POST['children_id']) && is_array($_POST['children_id']) ? $_POST['children_id'] : [];
+	$validChildren = true;
+	foreach ($children_id as $childId) {
+		if ((!is_int($childId) && !is_string($childId)) || !ctype_digit((string) $childId) || (int) $childId < 1) {
+			$validChildren = false;
+			break;
+		}
+	}
 	$default_password = $_POST['default_password'] ?? '';
-	if (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
+	if (!$validChildren) {
+		$error = 'Please select valid students to assign to this parent.';
+	} elseif (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
 		$error = "Default password must be between 8 and 72 characters.";
 	} else {
 $parentname=$_POST['fanme']." ".$_POST['lanme'];
@@ -35,7 +45,6 @@ $LGA=$_POST['LGA'];
 $town=$_POST['town'];
 $school_ref=$_POST['school_ref'];
 $pta_exco=$_POST['pta_exco'];
-$children_id = isset($_POST['children_id']) && is_array($_POST['children_id']) ? $_POST['children_id'] : [];
 $pta_exco_post = $_POST['pta_exco_post'] ?? '';
 $student_id = implode(",", $children_id);
 $status=1;
@@ -73,6 +82,13 @@ $InsertData = array(
 
 if($insertParent)
 {
+if (isset($_GET['sid'])) {
+	$children_id[] = (int) $_GET['sid'];
+}
+if (!$iSMartFUN->assignParentChildren($insertParent, $children_id)) {
+	$iSMartFUN->DeleteTable('tblparent', array('id' => $insertParent));
+	$error = 'Unable to assign the selected students to this parent. Please try again.';
+} else {
 $msg=" Parent added successfully";
 unset($_SESSION['new_parent_username']);
 
@@ -92,18 +108,12 @@ if($pta_exco == 1 && $pta_exco_post !="")
 //if new student just beign registered
 if(isset($_GET['sid']))
 {
-	$sid=intval($_GET['sid']);
-	$UpdateData = array(
-        'parent_id' => $insertParent
-		);	
-		$condition = array('StudentId' => $sid);
-         $update = $iSMartFUN->UpdateTable("tblstudents",$UpdateData,$condition);
-		 
 	$addStudent_url = SITE_URL."admin/add-students.php";   
-    header("Location: $addStudent_url"); 
+    header("Location: $addStudent_url");
+	exit();
 }
 
-
+}
 }
 else 
 {
@@ -312,12 +322,17 @@ else if($error){?>
 <div class="row">
 
  <div class="col-md-4 form-group">
-              <label class="control-label">State of Origin</label>
-              <input type="text" name="state" class="form-control" placeholder="State of Origin" required>
+              <label for="state" class="control-label">State of Origin</label>
+              <select id="state" name="state" class="form-control" data-nigeria-state data-location-api="<?php echo SITE_URL; ?>controller/nigeria-locations.php" required>
+                <option value="">Select State</option>
+              </select>
             </div>
             <div class="col-md-4 form-group form-last">
-              <label class="control-label">Local Govt.</label>
-              <input type="text" name="LGA" class="form-control" placeholder="Local Govt." required>
+              <label for="LGA" class="control-label">Local Govt.</label>
+              <select id="LGA" name="LGA" class="form-control" data-nigeria-lga required>
+                <option value="">Select Local Government Area</option>
+              </select>
+              <small class="help-block" data-nigeria-location-status role="status" aria-live="polite"></small>
             </div>
             
             <div class="col-md-4 form-group form-last">
@@ -421,8 +436,6 @@ $class_list_condtion['where'] = array('id' => $result->ClassId);
         </script>
         
         
-        <script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-		<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
 			<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
             <script src="https://cdn.jsdelivr.net/npm/eonasdan-bootstrap-datetimepicker@4.17.47/build/js/bootstrap-datetimepicker.min.js"></script>
    <script src="<?php echo SITE_URL;?>css/select2/select2.full.min.js"></script>
@@ -467,6 +480,7 @@ $(".select2").select2();
 </script>
         
         
+        <script src="js/nigeria-state-lga.js"></script>
     </body>
 </html>
 <?PHP } ?>

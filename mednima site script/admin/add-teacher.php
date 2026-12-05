@@ -3,85 +3,84 @@ $msg = '';
 $error = '';
 
 session_start();
-//error_reporting(0);
 include('../controller/header.php');
-if (empty($_SESSION['alogin']))
-    {
-	$login_url=''.SITE_URL.'login';   
-    header("Location: $login_url"); 
-    }
-    else{
-		$randNo = $_SESSION['new_teacher_id_number'] ?? '';
-		if ($randNo === '') {
-			$randNo = rand(11111, 99999);
-			$_SESSION['new_teacher_id_number'] = $randNo;
-		}
-		$staff_username = "MIS/STA/".$randNo;
-if(isset($_POST['submit']))
-{
+if (empty($_SESSION['alogin'])) {
+	header('Location: ' . SITE_URL . 'login');
+	exit();
+}
+
+$randNo = $_SESSION['new_teacher_id_number'] ?? '';
+if ($randNo === '') {
+	$randNo = rand(11111, 99999);
+	$_SESSION['new_teacher_id_number'] = $randNo;
+}
+$staff_username = "MIS/STA/" . $randNo;
+
+if (isset($_POST['submit'])) {
 	$default_password = $_POST['default_password'] ?? '';
+	$required_fields = array('fullanme', 'email', 'phone', 'gender', 'class', 'dob', 'address', 'employdate', 'salary', 'decipline');
+	$has_required_fields = true;
+	foreach ($required_fields as $field) {
+		if (!isset($_POST[$field]) || !is_string($_POST[$field]) || trim($_POST[$field]) === '') {
+			$has_required_fields = false;
+			break;
+		}
+	}
+	$upload = $_FILES['file'] ?? null;
+	$upload_error = is_array($upload) ? ($upload['error'] ?? UPLOAD_ERR_NO_FILE) : UPLOAD_ERR_NO_FILE;
+	$temp_file = is_array($upload) ? ($upload['tmp_name'] ?? '') : '';
+
 	if (!is_string($default_password) || !ismart_password_is_valid($default_password)) {
 		$error = "Default password must be between 8 and 72 characters.";
+	} elseif (!$has_required_fields) {
+		$error = "Please complete all required teacher information.";
+	} elseif ($upload_error !== UPLOAD_ERR_OK || !is_string($temp_file) || !is_uploaded_file($temp_file)) {
+		$error = "Please select a teacher photo and try again.";
 	} else {
-$fullname=$_POST['fullanme'];
-$email = $_POST['email'];
-$phone = $_POST['phone'];
-$gender = $_POST['gender']; 
-$classid = $_POST['class']; 
-$dob = $_POST['dob'];
-$address = $_POST['address'];
-$employ_date = $_POST['employdate'];
-$salary = $_POST['salary']; 
-$status=1;
-$decipline = $_POST['decipline'];
-$subject_ids = isset($_POST['subject_to_id']) && is_array($_POST['subject_to_id']) ? $_POST['subject_to_id'] : [];
-$subject_taken = implode(",", $subject_ids);
+		$image_info = getimagesize($temp_file);
+		$image_extensions = array('image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp');
+		$image_type = is_array($image_info) ? ($image_info['mime'] ?? '') : '';
+		$target_dir = __DIR__ . '/../staff_images/';
+		if (!isset($image_extensions[$image_type]) || !is_dir($target_dir) || !is_writable($target_dir)) {
+			$error = "The selected photo is invalid or could not be saved. Please try another photo.";
+		} else {
+			$new_file_name = $randNo . '-' . bin2hex(random_bytes(4)) . '.' . $image_extensions[$image_type];
+			$target_file = $target_dir . $new_file_name;
+			if (!move_uploaded_file($temp_file, $target_file)) {
+				$error = "The teacher photo could not be saved. Please try again.";
+			} else {
+				$subject_ids = isset($_POST['subject_to_id']) && is_array($_POST['subject_to_id']) ? $_POST['subject_to_id'] : array();
+				$insert_data = array(
+					'fullname' => $_POST['fullanme'],
+					'username' => $staff_username,
+					'password' => ismart_hash_password($default_password),
+					'must_change_password' => 1,
+					'photo' => $new_file_name,
+					'phone' => $_POST['phone'],
+					'email' => $_POST['email'],
+					'address' => $_POST['address'],
+					'gender' => $_POST['gender'],
+					'salary' => $_POST['salary'],
+					'employ_date' => $_POST['employdate'],
+					'classid' => $_POST['class'],
+					'decipline' => $_POST['decipline'],
+					'subject_taken' => implode(",", $subject_ids),
+					'DOB' => $_POST['dob'],
+					'status' => 1
+				);
+				$insert_staff = $iSMartFUN->insertTable("tblteacher", $insert_data);
 
-$InsertData = array(
-			'fullname' => $fullname,
-			'username' =>  $staff_username,
-			'password'=> ismart_hash_password($default_password),
-			'must_change_password' => 1,
-			'phone'=> $phone,
-			'email'=> $email,
-			'address'=> $address,
-			'gender'=> $gender,
-			'salary' => $salary,
-			'employ_date'=> $employ_date,
-			'classid' => $classid,
-			'decipline' => $decipline,
-			'subject_taken' => $subject_taken,
-			'DOB' => $dob,
-			'status' => $status
-			);
-			$insertStaff = $iSMartFUN->insertTable("tblteacher",$InsertData);
-
-if($insertStaff)
-{
-	unset($_SESSION['new_teacher_id_number']);
-	if(!empty($_FILES)){
-		
-		$targetDir = $_SERVER['DOCUMENT_ROOT']."staff_images/";
-	$fileName = $_FILES['file']['name'];
-	$File_Ext           = substr($fileName, strrpos($fileName, '.')); //get file extention
-	$NewFileName        = $randNo.$File_Ext; //new file name
-	
-	$targetFile = $targetDir.$NewFileName;
-	if(move_uploaded_file($_FILES['file']['tmp_name'],$targetFile)){
-		$db->query("UPDATE tblteacher set photo='$NewFileName' where id='$insertStaff'");	
+				if ($insert_staff) {
+					unset($_SESSION['new_teacher_id_number']);
+					$msg = "Staff employed successfully";
+				} else {
+					unlink($target_file);
+					$error = "Something went wrong. Please try again";
+				}
+			}
+		}
 	}
-		
-	}
-	
-$msg=" Staff Employed successfully";
 }
-else 
-{
-$error=" Something went wrong. Please try again";
-}
-
-}
-	}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -197,7 +196,7 @@ else if($error){?>
 						    <img src="../images/small_photo.jpg" alt="." class="w-full" id="TeacherPhoto">
 						    <div class="post-file">
 							<i class="fa fa-camera fa-2x"  style="margin:7px;"></i>
-							<input name="file" id="image" multiple accept="image/*" type="file" onchange="readURL(this);" required>
+							<input name="file" id="image" accept="image/*" type="file" onchange="readURL(this);" required>
 							</div>
 						   
 						    
@@ -378,8 +377,6 @@ foreach($class_list as $result)
         </script>
         
         
-        <script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-		<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
 			<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
             <script src="https://cdn.jsdelivr.net/npm/eonasdan-bootstrap-datetimepicker@4.17.47/build/js/bootstrap-datetimepicker.min.js"></script>
             <script src="<?php echo SITE_URL;?>css/select2/select2.full.min.js"></script>
@@ -423,4 +420,3 @@ foreach($class_list as $result)
         
     </body>
 </html>
-<?PHP } ?>

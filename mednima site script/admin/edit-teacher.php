@@ -16,70 +16,115 @@ $tid=intval($_GET['tid']);
 $query = $db->query("SELECT tblteacher.*,tblclasses.ClassName,tblclasses.Section from tblteacher join tblclasses on tblclasses.id=tblteacher.classid where tblteacher.id='$tid'");
 if($query->num_rows > 0){
 	$teacher_results = $query->fetch_object();
-	$teacher_rand_id = explode("/",$teacher_results->username);
-	$teacher_SUbjecs = explode(",",$teacher_results->subject_taken);
-	
-	
-		
-		
-if(isset($_POST['submit']))
-{
-$fullname=$_POST['fullanme'];
-$email = $_POST['email'];
-$phone = $_POST['phone'];
-$gender = $_POST['gender']; 
-$classid = $_POST['class']; 
-$dob = $_POST['dob'];
-$address = $_POST['address'];
-$employ_date = $_POST['employdate'];
-$salary = $_POST['salary']; 
-$status=$_POST['status'];
-$decipline = $_POST['decipline'];
-$subject_ids = isset($_POST['subject_to_id']) && is_array($_POST['subject_to_id']) ? $_POST['subject_to_id'] : [];
-$subject_taken = implode(",", $subject_ids);
+	$teacher_SUbjecs = explode(",", $teacher_results->subject_taken);
 
-$update_condition = array('id' =>$tid);
-$UpdateData = array(
-			'fullname' => $fullname,
-			'phone'=> $phone,
-			'email'=> $email,
-			'address'=> $address,
-			'gender'=> $gender,
-			'salary' => $salary,
-			'employ_date'=> $employ_date,
-			'classid' => $classid,
-			'decipline' => $decipline,
-			'subject_taken' => $subject_taken,
-			'DOB' => $dob,
-			'status' => $status
-			);
-			
-			$UpdateStaff = $iSMartFUN->UpdateTable("tblteacher",$UpdateData,$update_condition);
+	if (isset($_POST['submit'])) {
+		$requiredFields = array('fullanme', 'email', 'phone', 'gender', 'class', 'dob', 'address', 'employdate', 'salary', 'status', 'decipline');
+		foreach ($requiredFields as $field) {
+			if (!isset($_POST[$field]) || !is_string($_POST[$field])) {
+				$error = 'Please complete all teacher information fields.';
+				break;
+			}
+		}
 
-if($UpdateStaff)
-{
-	if(!empty($_FILES)){
-		
-		$targetDir = "../staff_images/";
-	$fileName = $_FILES['file']['name'];
-	$File_Ext           = substr($fileName, strrpos($fileName, '.')); //get file extention
-	$NewFileName        = $teacher_rand_id.$File_Ext; //new file name
-	
-	$targetFile = $targetDir.$NewFileName;
-	if(move_uploaded_file($_FILES['file']['tmp_name'],$targetFile)){
-		$db->query("UPDATE tblteacher set photo='$NewFileName' where id='$insertStaff'");	
+		$subjectIds = isset($_POST['subject_to_id']) && is_array($_POST['subject_to_id']) ? $_POST['subject_to_id'] : array();
+		$validSubjectIds = array();
+		foreach ($subjectIds as $subjectId) {
+			if ((!is_string($subjectId) && !is_int($subjectId)) || !ctype_digit((string) $subjectId) || (int) $subjectId < 1) {
+				$error = 'Please select valid subjects.';
+				break;
+			}
+			$validSubjectIds[] = (int) $subjectId;
+		}
+
+		if ($error === '' && (!ctype_digit($_POST['class']) || (int) $_POST['class'] < 1 || !ctype_digit($_POST['salary']) || !in_array($_POST['status'], array('0', '1'), true) || !in_array($_POST['gender'], array('Male', 'Female'), true))) {
+			$error = 'Please provide valid class, salary, gender, and account status values.';
+		}
+
+		$photo = $teacher_results->photo;
+		$newPhotoPath = null;
+		if ($error === '' && isset($_FILES['file']) && $_FILES['file']['error'] !== UPLOAD_ERR_NO_FILE) {
+			if ($_FILES['file']['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+				$error = 'The teacher photo could not be uploaded. Please try again.';
+			} else {
+				$imageInfo = new finfo(FILEINFO_MIME_TYPE);
+				$mimeType = $imageInfo->file($_FILES['file']['tmp_name']);
+				$allowedImageTypes = array(
+					'image/jpeg' => 'jpg',
+					'image/png' => 'png',
+					'image/gif' => 'gif',
+					'image/webp' => 'webp'
+				);
+				if (!isset($allowedImageTypes[$mimeType])) {
+					$error = 'Please upload a JPEG, PNG, GIF, or WebP teacher photo.';
+				} else {
+					$photo = $tid . '-' . bin2hex(random_bytes(8)) . '.' . $allowedImageTypes[$mimeType];
+					$uploadDirectory = __DIR__ . '/../staff_images/';
+					$newPhotoPath = $uploadDirectory . $photo;
+					if (!move_uploaded_file($_FILES['file']['tmp_name'], $newPhotoPath)) {
+						$error = 'The teacher photo could not be saved. Please try again.';
+						$newPhotoPath = null;
+					}
+				}
+			}
+		}
+
+		if ($error === '') {
+			$fullname = $_POST['fullanme'];
+			$email = $_POST['email'];
+			$phone = $_POST['phone'];
+			$gender = $_POST['gender'];
+			$classid = (int) $_POST['class'];
+			$dob = $_POST['dob'];
+			$address = $_POST['address'];
+			$employDate = $_POST['employdate'];
+			$salary = (int) $_POST['salary'];
+			$status = $_POST['status'];
+			$discipline = $_POST['decipline'];
+			$subjects = implode(',', array_values(array_unique($validSubjectIds)));
+			$statement = null;
+			$updateError = '';
+			$updateSucceeded = false;
+			try {
+				$statement = $db->prepare('UPDATE `tblteacher` SET `fullname` = ?, `phone` = ?, `email` = ?, `address` = ?, `gender` = ?, `salary` = ?, `employ_date` = ?, `classid` = ?, `decipline` = ?, `subject_taken` = ?, `DOB` = ?, `status` = ?, `photo` = ? WHERE `id` = ?');
+				if ($statement && $statement->bind_param('sssssisisssssi', $fullname, $phone, $email, $address, $gender, $salary, $employDate, $classid, $discipline, $subjects, $dob, $status, $photo, $tid) && $statement->execute()) {
+					$updateSucceeded = true;
+				} else {
+					$updateError = $db->error;
+				}
+			} catch (mysqli_sql_exception $exception) {
+				$updateError = $exception->getMessage();
+			}
+
+			if (!$updateSucceeded) {
+				error_log('Unable to update teacher information: ' . $updateError);
+				if ($statement) {
+					$statement->close();
+				}
+				if ($newPhotoPath !== null && is_file($newPhotoPath)) {
+					unlink($newPhotoPath);
+				}
+				$error = 'Unable to update teacher information. Please try again.';
+			} else {
+				$statement->close();
+				$msg = 'Staff Info Update successfully';
+				$teacher_results->fullname = $fullname;
+				$teacher_results->phone = $phone;
+				$teacher_results->email = $email;
+				$teacher_results->address = $address;
+				$teacher_results->gender = $gender;
+				$teacher_results->salary = $salary;
+				$teacher_results->employ_date = $employDate;
+				$teacher_results->classid = $classid;
+				$teacher_results->decipline = $discipline;
+				$teacher_results->subject_taken = $subjects;
+				$teacher_results->DOB = $dob;
+				$teacher_results->status = $status;
+				$teacher_results->photo = $photo;
+				$teacher_SUbjecs = explode(',', $subjects);
+			}
+		}
 	}
-		
-	}
-	
-$msg=" Staff Info Update successfully";
-}
-else 
-{
-$error=" Something went wrong. Please try again ".mysqli_error($db);
-}
-
-}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -222,12 +267,11 @@ if($str=="1")
 <div class="row">
 <div class="col-md-6">
 <div class="form-group">
-
 <label for="gender" class="control-label">Gender</label>
 
 <select name="gender" class="form-control" id="gender" required="required">
 <?php  
-$gndr=$teacher_results->Gender;
+$gndr=$teacher_results->gender;
 if($gndr=="Male")
 {
 ?>
@@ -395,7 +439,6 @@ foreach($class_list as $result)
         <script src="js/iscroll/iscroll.js"></script>
         <script src="js/prism/prism.js"></script>
         <script src="js/select2/select2.min.js"></script>
-        <script src="js/main.js"></script>
         <script>
             $(function($) {
                 $(".js-states").select2();
@@ -409,11 +452,9 @@ foreach($class_list as $result)
         </script>
         
         
-        <script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-		<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
 			<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
             <script src="https://cdn.jsdelivr.net/npm/eonasdan-bootstrap-datetimepicker@4.17.47/build/js/bootstrap-datetimepicker.min.js"></script>
-    <script src="<?php echo SITE_URL;?>css/select2/select2.full.min.js"></script>
+        <script src="js/main.js"></script>
 <script type="text/javascript">
             $(function () {
 				

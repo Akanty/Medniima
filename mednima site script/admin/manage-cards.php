@@ -101,6 +101,10 @@ $error = "An error occure pls try again later";
                                             <div class="panel-heading">
                                                 <div class="panel-title">
                                                     <h5>Scratch Cards</h5>
+                                                    <a href="download-cards.php?all=1" class="btn btn-success btn-labeled">
+                                                        Download All Available Cards (PDF)
+                                                        <span class="btn-label btn-label-right"><i class="fa fa-download"></i></span>
+                                                    </a>
                                                 </div>
                                             </div>
 <?php if($msg){?>
@@ -157,7 +161,11 @@ foreach($card_list as $result)
                                                             
 <td>
 
-<a href="download-cards.php?id=<?php echo htmlentities($result->id);?>"><i class="fa fa-print" title="Print Card"></i> </a> &nbsp;&nbsp;&nbsp;&nbsp;
+<?php if ((string) $result->available === '1') { ?>
+<a href="download-cards.php?id=<?php echo (int) $result->id; ?>" class="btn btn-primary btn-xs" title="Download this card as a PDF"><i class="fa fa-download"></i> PDF</a>
+<?php } else { ?>
+<span class="text-muted">Used</span>
+<?php } ?> &nbsp;&nbsp;&nbsp;&nbsp;
 <a href="manage-cards.php?did=<?php echo htmlentities($result->id);?>"><i class="fa fa-times" title="Delete"></i> </a> 
 
 
@@ -170,7 +178,6 @@ foreach($card_list as $result)
                                                     </tbody>
                                                 </table>
 </div>
-                                         <a href="#" onclick="PrintDiv();" class="btn btn-success btn-labeled">Print All Available Cards</a>
                                                 <!-- /.col-md-12 -->
                                             </div>
                                         </div>
@@ -233,19 +240,6 @@ foreach($card_list as $result)
                 $('#example3').DataTable();
             });
         </script>
-        
-        
-         <script type="text/javascript">     
-    function PrintDiv() {    
-       var divToPrint = document.getElementById('divToPrint');
-       var popupWin = window.open('', '_blank', 'width=300,height=300');
-       popupWin.document.open();
-       popupWin.document.write('<html><link rel="stylesheet" href="css/bootstrap.min.css" media="screen" ><link rel="stylesheet" href="css/font-awesome.min.css" media="screen" ><link rel="stylesheet" href="css/animate-css/animate.min.css" media="screen" ><link rel="stylesheet" href="css/lobipanel/lobipanel.min.css" media="screen" ><link rel="stylesheet" href="css/prism/prism.css" media="screen" ><link rel="stylesheet" href="css/main.css" media="screen" ><body onload="window.print()">' + divToPrint.innerHTML + '</html>');
-        popupWin.document.close();
-            }
- </script>
-        
-        
     </body>
 </html>
 <?php } ?>

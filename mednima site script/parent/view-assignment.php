@@ -14,6 +14,7 @@ if($query->num_rows < 1){
 	echo '<div class="blank text-center"><div class="alert alert-danger left-icon-alert" role="alert">
  <strong>Error!</strong> No Assignment found</div></div>';
 }else{
+	$firstAssignment = $query->fetch_object();
 	
 
 ?>   
@@ -62,7 +63,7 @@ if($query->num_rows < 1){
                                         <div class="panel">
                                             <div class="panel-heading">
                                                 <div class="panel-title">
-                                                    <h5><?php echo htmlentities($assignment_view_result->StudentName);?> Assignment</h5>
+                                                    <h5><?php echo htmlentities((string) $firstAssignment->StudentName);?> Assignment</h5>
                                                      
                                                 </div>
                                             </div>
@@ -89,7 +90,8 @@ if($query->num_rows < 1){
                                                     
                                                     <tbody>
                                                     
-<?php while($assignment_view_result = $query->fetch_object()){
+<?php $query->data_seek(0);
+while($assignment_view_result = $query->fetch_object()){
 	$query11 =$db->query("SELECT id from tblsubmited_assignment where assignment_id='$assignment_view_result->assignment_id' and student_id='$assignment_view_result->StudentId'");
 	?>
 	<tr>

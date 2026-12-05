@@ -35,7 +35,7 @@ echo "<script type='text/javascript'> document.location = 'dashboard.php'; </scr
         <link rel="stylesheet" href="<?php echo SITE_URL;?>result/css/animate-css/animate.min.css" media="screen" >
         <link rel="stylesheet" href="<?php echo SITE_URL;?>result/css/prism/prism.css" media="screen" > <!-- USED FOR DEMO HELP - YOU CAN REMOVE IT -->
         <link rel="stylesheet" href="<?php echo SITE_URL;?>result/css/main.css" media="screen" >
-        <script src="<?php echo SITE_URL;?>result/js/modernizr/modernizr.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/modernizr/modernizr.min.js"></script>
     </head>
     <body class="">
         <div class="main-wrapper">
@@ -159,17 +159,17 @@ echo "<script type='text/javascript'> document.location = 'dashboard.php'; </scr
         <!-- /.main-wrapper -->
 
         <!-- ========== COMMON JS FILES ========== -->
-        <script src="<?php echo SITE_URL;?>result/js/jquery/jquery-2.2.4.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/jquery-ui/jquery-ui.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/bootstrap/bootstrap.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/pace/pace.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/lobipanel/lobipanel.min.js"></script>
-        <script src="<?php echo SITE_URL;?>result/js/iscroll/iscroll.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/jquery/jquery-2.2.4.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/jquery-ui/jquery-ui.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/bootstrap/bootstrap.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/pace/pace.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/lobipanel/lobipanel.min.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/iscroll/iscroll.js"></script>
 
         <!-- ========== PAGE JS FILES ========== -->
 
         <!-- ========== THEME JS ========== -->
-        <script src="<?php echo SITE_URL;?>result/js/main.js"></script>
+        <script src="<?php echo SITE_URL;?>admin/js/main.js"></script>
         <script>
             $(function(){
 

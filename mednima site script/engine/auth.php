@@ -70,9 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'login
 			unset($_SESSION['slogin'], $_SESSION['tlogin'], $_SESSION['plogin'], $_SESSION['alogin']);
 			$_SESSION[$matches[0]['session']] = $matches[0]['account_id'];
 			if ($matches[0]['must_change_password']) {
-				header('Location: /' . $matches[0]['home'] . '/change-password.php');
+				header('Location: ' . SITE_URL . $matches[0]['home'] . '/change-password.php');
 			} else {
-				header('Location: /' . $matches[0]['home'] . '/');
+				header('Location: ' . SITE_URL . $matches[0]['home'] . '/');
 			}
 			exit();
 		} elseif (count($matches) > 1) {

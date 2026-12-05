@@ -105,7 +105,6 @@ if($query->num_rows > 0)
 {
 while($result = $query->fetch_object())
 {  
-$query11 =$db ->query("SELECT id from tblsubmited_assignment where assignment_id='$result->assignment_id' and student_id='$student_datail_list->StudentId'");
 
 ?>
 

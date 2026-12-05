@@ -17,28 +17,67 @@ $query = $db->query("SELECT tblstudents.*,tblclasses.ClassName,tblclasses.Sectio
 if($query->num_rows > 0){
 $student_results = $query->fetch_object();
 $student_name = explode(" ",$student_results->StudentName);
-$student_rand_id = explode("/",$student_results->RollId);
 		
 		
 if(isset($_POST['submit']))
-{ 
- $gender=$_POST['gender']; 
-$classid=$_POST['class']; 
-$dob=$_POST['dob']; 
-$address=$_POST['address'];
-$state=$_POST['state'];
-$LGA=$_POST['LGA'];
-$town=$_POST['town'];
-$F_school_name=$_POST['F_school_name'];
-$F_school_date=$_POST['F_school_date'];
-$F_school_address=$_POST['F_school_address']; 
-$status= $_POST['status'];
-$parent_id= $_POST['parent_id'];
+{
+	$requiredFields = array('fname', 'mname', 'lname', 'gender', 'class', 'dob', 'address', 'state', 'LGA', 'town', 'F_school_name', 'F_school_address', 'F_school_date', 'status', 'parent_id');
+	foreach ($requiredFields as $field) {
+		if (!isset($_POST[$field]) || !is_string($_POST[$field])) {
+			$error = 'Please complete all student information fields.';
+			break;
+		}
+	}
 
-$update_condition = array('StudentId' =>$stid);
-$UpdateData = array(
-			'StudentName' => $_POST['fname']." ".$_POST['mname']." ".$_POST['lname'],
-			'Gender'=> $gender,
+	if ($error === '' && (!ctype_digit($_POST['class']) || (int) $_POST['class'] < 1 || !ctype_digit($_POST['parent_id']) || (int) $_POST['parent_id'] < 1 || !in_array($_POST['status'], array('0', '1'), true) || !in_array($_POST['gender'], array('Male', 'Female'), true))) {
+		$error = 'Please provide valid class, parent, gender, and account status values.';
+	}
+
+	$photo = $student_results->photo;
+	$newPhotoPath = null;
+	if ($error === '' && isset($_FILES['file']) && $_FILES['file']['error'] !== UPLOAD_ERR_NO_FILE) {
+		if ($_FILES['file']['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+			$error = 'The student photo could not be uploaded. Please try again.';
+		} else {
+			$imageInfo = new finfo(FILEINFO_MIME_TYPE);
+			$mimeType = $imageInfo->file($_FILES['file']['tmp_name']);
+			$allowedImageTypes = array(
+				'image/jpeg' => 'jpg',
+				'image/png' => 'png',
+				'image/gif' => 'gif',
+				'image/webp' => 'webp'
+			);
+			if (!isset($allowedImageTypes[$mimeType])) {
+				$error = 'Please upload a JPEG, PNG, GIF, or WebP student photo.';
+			} else {
+				$photo = $stid . '-' . bin2hex(random_bytes(8)) . '.' . $allowedImageTypes[$mimeType];
+				$newPhotoPath = __DIR__ . '/../student_passport/' . $photo;
+				if (!move_uploaded_file($_FILES['file']['tmp_name'], $newPhotoPath)) {
+					$error = 'The student photo could not be saved. Please try again.';
+					$newPhotoPath = null;
+				}
+			}
+		}
+	}
+
+	if ($error === '') {
+		$gender = $_POST['gender'];
+		$classid = (int) $_POST['class'];
+		$parent_id = (int) $_POST['parent_id'];
+		$dob = $_POST['dob'];
+		$address = $_POST['address'];
+		$state = $_POST['state'];
+		$LGA = $_POST['LGA'];
+		$town = $_POST['town'];
+		$F_school_name = $_POST['F_school_name'];
+		$F_school_date = $_POST['F_school_date'];
+		$F_school_address = $_POST['F_school_address'];
+		$status = $_POST['status'];
+
+		$update_condition = array('StudentId' => $stid);
+		$UpdateData = array(
+			'StudentName' => trim($_POST['fname'] . ' ' . $_POST['mname'] . ' ' . $_POST['lname']),
+			'Gender' => $gender,
 			'parent_id' => $parent_id,
 			'ClassId' => $classid,
 			'DOB' => $dob,
@@ -50,38 +89,37 @@ $UpdateData = array(
 			'F_school_address' => $F_school_address,
 			'F_school_date' => $F_school_date,
 			'Status' => $status,
-			);
-			
-			
-			$UpdateStudent = $iSMartFUN->UpdateTable("tblstudents",$UpdateData,$update_condition);
+			'photo' => $photo
+		);
 
-if($UpdateStudent)
-{
-	
-	if(!empty($_FILES)){
-		
-	$targetDir = "../student_passport/";
-	$fileName = $_FILES['file']['name'];
-	$File_Ext           = substr($fileName, strrpos($fileName, '.')); //get file extention
-	$NewFileName        = $student_rand_id[2].$File_Ext; //new file name
-	
-	$targetFile = $targetDir.$NewFileName;
-	if(move_uploaded_file($_FILES['file']['tmp_name'],$targetFile)){
-		$db->query("UPDATE tblstudents set photo='$NewFileName' where StudentId='$stid'");	
+		try {
+			$db->begin_transaction();
+			$UpdateStudent = $iSMartFUN->UpdateTable('tblstudents', $UpdateData, $update_condition);
+			if ($UpdateStudent && $iSMartFUN->syncParentChildren()) {
+				$UpdateStudent = $db->commit();
+			} else {
+				$db->rollback();
+				$UpdateStudent = false;
+			}
+		} catch (mysqli_sql_exception $exception) {
+			$db->rollback();
+			error_log('Unable to update student information: ' . $exception->getMessage());
+			$UpdateStudent = false;
+		}
+
+		if ($UpdateStudent) {
+			$msg = 'Student Information Update successfully';
+			foreach ($UpdateData as $field => $value) {
+				$student_results->$field = $value;
+			}
+			$student_name = explode(' ', $student_results->StudentName);
+		} else {
+			if ($newPhotoPath !== null && is_file($newPhotoPath)) {
+				unlink($newPhotoPath);
+			}
+			$error = 'Unable to update student information. Please try again.';
+		}
 	}
-		
-	}
-	
-	
-	
-$msg=" Student Information Update successfully";
-
-}
-else 
-{
-$error=" Something went wrong. Please try again ".mysqli_error($db);;
-}
-
 }
 ?>
 <!DOCTYPE html>
@@ -244,7 +282,7 @@ if($gndr=="Male")
 						    <img src="<?php echo SITE_URL."student_passport/".$student_results->photo;?>" alt="." class="w-full" id="StudentPhoto">
 						    <div class="post-file">
 							<i class="fa fa-camera fa-2x"  style="margin:7px;"></i>
-							<input name="file" id="image" multiple accept="image/*" type="file" onchange="readURL(this);">
+							<input name="file" id="image" accept="image/*" type="file" onchange="readURL(this);">
 							</div>
 						   
 						    
@@ -324,12 +362,23 @@ if($str=="1")
 <div class="row">
 
  <div class="col-md-4 form-group">
-              <label class="control-label">State of Origin</label>
-              <input type="text" name="state" value="<?php echo $student_results->state;?>" class="form-control" placeholder="State of Origin" required>
+              <label for="state" class="control-label">State of Origin</label>
+              <select id="state" name="state" class="form-control" data-nigeria-state data-location-api="<?php echo SITE_URL; ?>controller/nigeria-locations.php" required>
+                <option value="">Select State</option>
+                <?php if (!empty($student_results->state)) { $savedState = (string) $student_results->state; ?>
+                <option value="<?php echo htmlentities($savedState, ENT_QUOTES, 'UTF-8'); ?>" selected><?php echo htmlentities($savedState, ENT_QUOTES, 'UTF-8'); ?></option>
+                <?php } ?>
+              </select>
             </div>
             <div class="col-md-4 form-group form-last">
-              <label class="control-label">Local Govt.</label>
-              <input type="text" name="LGA" class="form-control" value="<?php echo htmlentities($student_results->LGA);?>" placeholder="Local Govt." required>
+              <label for="LGA" class="control-label">Local Govt.</label>
+              <select id="LGA" name="LGA" class="form-control" data-nigeria-lga required>
+                <option value="">Select Local Government Area</option>
+                <?php if (!empty($student_results->LGA)) { $savedLga = (string) $student_results->LGA; ?>
+                <option value="<?php echo htmlentities($savedLga, ENT_QUOTES, 'UTF-8'); ?>" selected><?php echo htmlentities($savedLga, ENT_QUOTES, 'UTF-8'); ?></option>
+                <?php } ?>
+              </select>
+              <small class="help-block" data-nigeria-location-status role="status" aria-live="polite"></small>
             </div>
             
             <div class="col-md-4 form-group form-last">
@@ -367,13 +416,8 @@ if($str=="1")
             </div>
             
             <div class="col-md-2 form-group1 group-mail">
-              <label class="control-label ">Last Date</label>
-              <div class='input-group date' id='datetimepicker2'>
-                    <input type='date' id="date" name="F_school_date" value="<?php echo htmlentities($student_results->F_school_date);?>" class="form-control" required class="form-control" />
-                    <span class="input-group-addon">
-                        <span class="glyphicon glyphicon-calendar"></span>
-                    </span>
-                </div>
+              <label for="F_school_date" class="control-label">Last Date</label>
+              <input type="date" id="F_school_date" name="F_school_date" value="<?php echo htmlentities($student_results->F_school_date);?>" class="form-control" required />
             </div>
    
    </div>
@@ -409,7 +453,6 @@ if($str=="1")
         <script src="js/iscroll/iscroll.js"></script>
         <script src="js/prism/prism.js"></script>
         <script src="js/select2/select2.min.js"></script>
-        <script src="js/main.js"></script>
         <script>
             $(function($) {
                 $(".js-states").select2();
@@ -423,11 +466,9 @@ if($str=="1")
         </script>
         
         
-        <script type="text/javascript" src="//code.jquery.com/jquery-2.1.1.min.js"></script>
-		<script type="text/javascript" src="//maxcdn.bootstrapcdn.com/bootstrap/3.3.1/js/bootstrap.min.js"></script>
 			<script src="//cdnjs.cloudflare.com/ajax/libs/moment.js/2.9.0/moment-with-locales.js"></script>
             <script src="https://cdn.jsdelivr.net/npm/eonasdan-bootstrap-datetimepicker@4.17.47/build/js/bootstrap-datetimepicker.min.js"></script>
-   
+        <script src="js/main.js"></script>
 <script type="text/javascript">
             $(function () {
 				
@@ -438,12 +479,6 @@ if($str=="1")
             });
 			
 
-
-$('#datetimepicker2').datetimepicker({
-                viewMode: 'years',
-                format: 'YYYY/MM/DD'
-				
-            });
 
 			    
             });
@@ -468,6 +503,7 @@ $('#datetimepicker2').datetimepicker({
 </script>
         
         
+        <script src="js/nigeria-state-lga.js"></script>
     </body>
 </html>
 <?php }else{
